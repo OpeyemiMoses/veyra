@@ -1,0 +1,182 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import {
+  calculateCollectionPriorities,
+  checkReceivableDuplicates,
+  commitCsvReceivablesImport,
+  createReceivable,
+  getReceivableDetail,
+  listReceivables,
+  previewCsvReceivablesImport,
+  validateReceivableInput,
+} from '../services/receivable.service.js';
+import {
+  decideApproval,
+  listApprovals,
+  sendCollectionWhatsAppMessage,
+} from '../services/messaging.service.js';
+import {
+  requireAuth,
+  requireBusinessAccess,
+  type AppVariables,
+} from '../middleware/auth.middleware.js';
+import { ValidationError } from '../lib/errors.js';
+
+export const receivableRoutes = new Hono<{ Variables: AppVariables }>();
+
+receivableRoutes.use('*', requireAuth);
+
+const createReceivableSchema = z.object({
+  debtorName: z.string().min(2),
+  amount: z.string().min(1),
+  denomination: z.enum(['NGN', 'USD']),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  preferredSettlementAsset: z.enum(['cNGN', 'USDT']).optional(),
+  contactChannel: z.enum(['whatsapp', 'email', 'sms']),
+  contactValue: z.string().min(3),
+  externalReference: z.string().optional(),
+  description: z.string().optional(),
+  notes: z.string().optional(),
+});
+
+receivableRoutes.post(
+  '/:businessId/receivables/drafts',
+  requireBusinessAccess(['owner', 'operator']),
+  async (c) => {
+    const parsed = createReceivableSchema.safeParse(await c.req.json());
+    if (!parsed.success) throw new ValidationError('Invalid receivable draft', parsed.error.issues);
+    const businessId = c.get('businessId');
+    const validated = validateReceivableInput({ ...parsed.data, businessId });
+    const duplicates = await checkReceivableDuplicates({
+      businessId,
+      debtorName: parsed.data.debtorName,
+      amountMinor: validated.amountMinor,
+      denomination: parsed.data.denomination,
+      dueDate: parsed.data.dueDate,
+      externalReference: parsed.data.externalReference,
+    });
+    return c.json({
+      valid: true,
+      normalized: {
+        ...parsed.data,
+        amountMinor: validated.amountMinor.toString(),
+        preferredSettlementAsset: validated.settlementAsset,
+        contactValue: validated.normalizedContact,
+      },
+      possibleDuplicates: duplicates,
+    });
+  },
+);
+
+receivableRoutes.post(
+  '/:businessId/receivables',
+  requireBusinessAccess(['owner', 'operator']),
+  async (c) => {
+    const parsed = createReceivableSchema.safeParse(await c.req.json());
+    if (!parsed.success) throw new ValidationError('Invalid receivable payload', parsed.error.issues);
+    const receivable = await createReceivable({
+      ...parsed.data,
+      businessId: c.get('businessId'),
+      actorUserId: c.get('user').id,
+      actorType: c.get('businessRole') === 'owner' ? 'owner' : 'operator',
+    });
+    return c.json({ receivable }, 201);
+  },
+);
+
+receivableRoutes.get('/:businessId/receivables', requireBusinessAccess(), async (c) => {
+  const status = c.req.query('status');
+  const overdueOnly = c.req.query('overdueOnly') === 'true';
+  const receivables = await listReceivables(c.get('businessId'), { status, overdueOnly });
+  return c.json({ receivables });
+});
+
+receivableRoutes.get(
+  '/:businessId/receivables/:receivableId',
+  requireBusinessAccess(),
+  async (c) => {
+    const detail = await getReceivableDetail(
+      c.get('businessId'),
+      c.req.param('receivableId')!,
+    );
+    return c.json(detail);
+  },
+);
+
+receivableRoutes.post(
+  '/:businessId/receivables/import/preview',
+  requireBusinessAccess(['owner', 'operator']),
+  async (c) => {
+    const body = z.object({ csv: z.string().min(1) }).safeParse(await c.req.json());
+    if (!body.success) throw new ValidationError('CSV string payload required');
+    const preview = await previewCsvReceivablesImport(c.get('businessId'), body.data.csv);
+    return c.json(preview);
+  },
+);
+
+receivableRoutes.post(
+  '/:businessId/receivables/import/commit',
+  requireBusinessAccess(['owner', 'operator']),
+  async (c) => {
+    const body = z.object({ rows: z.array(createReceivableSchema).min(1) }).safeParse(await c.req.json());
+    if (!body.success) throw new ValidationError('Valid rows array required', body.error.issues);
+    const businessId = c.get('businessId');
+    const result = await commitCsvReceivablesImport(
+      businessId,
+      c.get('user').id,
+      body.data.rows.map((r) => ({ ...r, businessId })),
+    );
+    return c.json(result, 201);
+  },
+);
+
+receivableRoutes.post(
+  '/:businessId/receivables/:receivableId/collection-actions',
+  requireBusinessAccess(['owner', 'operator']),
+  async (c) => {
+    const body = z
+      .object({
+        templateName: z.string().optional(),
+        customNote: z.string().max(400).optional(),
+        includePaymentLink: z.boolean().optional(),
+      })
+      .safeParse(await c.req.json().catch(() => ({})));
+    if (!body.success) throw new ValidationError('Invalid collection action payload', body.error.issues);
+
+    const result = await sendCollectionWhatsAppMessage({
+      businessId: c.get('businessId'),
+      receivableId: c.req.param('receivableId')!,
+      actorId: c.get('user').id,
+      actorType: c.get('businessRole') === 'owner' ? 'owner' : 'operator',
+      ...body.data,
+    });
+    return c.json(result, 201);
+  },
+);
+
+receivableRoutes.get('/:businessId/collections', requireBusinessAccess(), async (c) => {
+  const priorities = await calculateCollectionPriorities(c.get('businessId'));
+  return c.json({ queue: priorities });
+});
+
+receivableRoutes.get('/:businessId/approvals', requireBusinessAccess(), async (c) => {
+  const status = c.req.query('status');
+  const approvals = await listApprovals(c.get('businessId'), status);
+  return c.json({ approvals });
+});
+
+receivableRoutes.post(
+  '/:businessId/approvals/:approvalId/decide',
+  requireBusinessAccess(['owner']),
+  async (c) => {
+    const body = z.object({ decision: z.enum(['approved', 'rejected']) }).safeParse(await c.req.json());
+    if (!body.success) throw new ValidationError('decision must be "approved" or "rejected"');
+    const approval = await decideApproval({
+      businessId: c.get('businessId'),
+      approvalId: c.req.param('approvalId')!,
+      userId: c.get('user').id,
+      decision: body.data.decision,
+    });
+    return c.json({ approval });
+  },
+);

@@ -1,0 +1,32 @@
+{
+  "name": "veyra-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "db:migrate": "tsx src/db/migrate.ts",
+    "test": "vitest run",
+    "verify:live": "tsx src/scripts/verify-live.ts",
+    "erc8004:register": "tsx src/scripts/register-erc8004.ts"
+  },
+  "dependencies": {
+    "@altananetwork/sdk": "^1.2.0",
+    "@hono/node-server": "^1.13.7",
+    "csv-parse": "^5.6.0",
+    "dotenv": "^16.4.7",
+    "hono": "^4.6.16",
+    "pg": "^8.13.1",
+    "viem": "^2.21.58",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
