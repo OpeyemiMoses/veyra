@@ -35,6 +35,24 @@ function normalizeTokenInput(raw: unknown): SupportedTokenSymbol {
   return 'cNGN';
 }
 
+function formatCleanAmount(raw: string | undefined | null, decimals = 2): string {
+  if (!raw) return '0.00';
+  const num = Number(String(raw).replace(/,/g, '').trim());
+  if (!Number.isFinite(num)) return String(raw);
+  return num.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: decimals,
+  });
+}
+
+function sanitizeChatReply(text: string): string {
+  return text
+    .replace(/\*\*/g, '')
+    .replace(/(\d+\.\d{2})\d{2,}/g, '$1')
+    .replace(/\s{2,}\n/g, '\n')
+    .trim();
+}
+
 const OWNER_AGENT_TOOLS: LlmToolDefinition[] = [
   {
     type: 'function',
@@ -282,11 +300,25 @@ async function executeOwnerTool(
         customNote: typeof args.customNote === 'string' ? args.customNote : undefined,
       });
 
-    case 'get_business_treasury_balances':
-      return getBusinessTreasuryOverview(businessId);
+    case 'get_business_treasury_balances': {
+      const ov = await getBusinessTreasuryOverview(businessId);
+      return {
+        walletAddress: ov.walletAddress,
+        verifiedBalances: {
+          cNGN: `${formatCleanAmount(ov.verifiedOnChainBalances.cNGN.formatted, 2)} cNGN`,
+          USDT: `${formatCleanAmount(ov.verifiedOnChainBalances.USDT.formatted, 2)} USDT`,
+          CELO: `${formatCleanAmount(ov.verifiedOnChainBalances.CELO.formatted, 2)} CELO`,
+        },
+        reconciliationStatus:
+          ov.reconciliationDrift.cNGN === '0' && ov.reconciliationDrift.USDT === '0'
+            ? 'Matches internal ledger with zero drift'
+            : 'Reconciliation difference detected',
+        pendingConversionsCount: ov.pendingConversions.length,
+      };
+    }
 
-    case 'preview_textile_fx_conversion':
-      return quoteTreasuryConversion({
+    case 'preview_textile_fx_conversion': {
+      const q = await quoteTreasuryConversion({
         businessId,
         actorId: userId,
         actorType: 'owner',
@@ -295,6 +327,16 @@ async function executeOwnerTool(
         sourceAmountDecimal: String(args.sourceAmountDecimal),
         firm: false,
       });
+      if ('estimatedOutputFormatted' in q) {
+        return {
+          source: `${formatCleanAmount(q.sourceAmountFormatted, 2)} ${q.sourceAsset}`,
+          estimatedOutput: `${formatCleanAmount(q.estimatedOutputFormatted, 2)} ${q.destinationAsset}`,
+          venueFeePercent: `${((q.feeBps ?? 0) / 100).toFixed(2)}%`,
+          policyStatus: q.policyDecision.decision,
+        };
+      }
+      return q;
+    }
 
     case 'convert_treasury_balance': {
       const sourceAsset = normalizeTokenInput(args.sourceAsset);
@@ -473,6 +515,7 @@ TONE AND FORMATTING (CRITICAL):
   if (!finalReply) {
     finalReply = 'I completed the requested checks. Please review the results above.';
   }
+  finalReply = sanitizeChatReply(finalReply);
 
   // Persist assistant reply
   await query(
