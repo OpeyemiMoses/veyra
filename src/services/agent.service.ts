@@ -260,11 +260,23 @@ async function executeOwnerTool(
   args: Record<string, unknown>,
 ): Promise<unknown> {
   switch (toolName) {
-    case 'list_receivables':
-      return listReceivables(businessId, {
+    case 'list_receivables': {
+      const rows = await listReceivables(businessId, {
         status: typeof args.status === 'string' ? args.status : undefined,
         overdueOnly: typeof args.overdueOnly === 'boolean' ? args.overdueOnly : undefined,
       });
+      return rows.slice(0, 15).map((r) => ({
+        id: r.id,
+        debtorName: r.debtor_name,
+        phone: r.debtor_phone,
+        denomination: r.denomination,
+        outstanding: formatCleanAmount(String(Number(r.outstanding_amount_minor) / 100), 2),
+        dueDate: String(r.due_date).slice(0, 10),
+        status: r.status,
+        asset: r.preferred_settlement_asset,
+        promisedDate: r.promised_payment_date ? String(r.promised_payment_date).slice(0, 10) : null,
+      }));
+    }
 
     case 'create_receivable': {
       const denom = normalizeDenominationInput(args.denomination);
@@ -308,8 +320,8 @@ async function executeOwnerTool(
     case 'calculate_collection_priority':
       return calculateCollectionPriorities(businessId);
 
-    case 'create_payment_request':
-      return createPaymentRequest({
+    case 'create_payment_request': {
+      const pr = await createPaymentRequest({
         businessId,
         receivableId: String(args.receivableId),
         actorId: userId,
@@ -317,15 +329,27 @@ async function executeOwnerTool(
         amountOverride: typeof args.amountOverride === 'string' ? args.amountOverride : undefined,
         expiresInHours: typeof args.expiresInHours === 'number' ? args.expiresInHours : undefined,
       });
+      return {
+        reference: pr.reference,
+        amount: `${formatCleanAmount(pr.token_amount_formatted, 2)} ${pr.token_symbol}`,
+        checkoutUrl: pr.checkout_url,
+      };
+    }
 
-    case 'send_debtor_whatsapp_reminder':
-      return sendCollectionWhatsAppMessage({
+    case 'send_debtor_whatsapp_reminder': {
+      const sent = await sendCollectionWhatsAppMessage({
         businessId,
         receivableId: String(args.receivableId),
         actorId: userId,
         actorType: 'owner',
         customNote: typeof args.customNote === 'string' ? args.customNote : undefined,
       });
+      return {
+        delivered: true,
+        checkoutUrl: sent.checkoutUrl,
+        providerMessageId: sent.providerMessageId,
+      };
+    }
 
     case 'run_collection_sweep':
       return runAutonomousCollectionSweep({
@@ -445,13 +469,13 @@ export async function runOwnerAgentChat(params: {
   const business = await getBusinessById(params.businessId);
   const todayStr = new Date().toISOString().slice(0, 10);
 
-  // Load recent conversation history for this business + owner
+  // Load recent conversation history for this business + owner (compact window to stay fast & well inside TPM limits)
   const historyRes = await query<{ role: 'user' | 'assistant'; content: string }>(
     `SELECT role, content
      FROM agent_conversations
      WHERE business_id = $1 AND user_id = $2 AND role IN ('user', 'assistant')
      ORDER BY created_at DESC
-     LIMIT 10`,
+     LIMIT 6`,
     [params.businessId, params.userId],
   );
   const recentHistory = historyRes.rows.reverse();
@@ -573,6 +597,34 @@ TONE AND FORMATTING (CRITICAL):
     model: modelUsed,
     toolsExecuted: executedTools.map((t) => ({ name: t.name, args: t.args })),
   };
+}
+
+export async function getOwnerChatHistory(businessId: string, userId: string, limit = 50) {
+  const safeLimit = Math.min(Math.max(limit, 1), 100);
+  const res = await query<{
+    id: string;
+    role: 'user' | 'assistant';
+    content: string;
+    channel: string;
+    created_at: string;
+  }>(
+    `SELECT id, role, content, channel, created_at
+     FROM agent_conversations
+     WHERE business_id = $1 AND user_id = $2 AND role IN ('user', 'assistant')
+     ORDER BY created_at DESC
+     LIMIT $3`,
+    [businessId, userId, safeLimit],
+  );
+  return res.rows.reverse();
+}
+
+export async function clearOwnerChatHistory(businessId: string, userId: string) {
+  await query(
+    `DELETE FROM agent_conversations
+     WHERE business_id = $1 AND user_id = $2`,
+    [businessId, userId],
+  );
+  return { cleared: true };
 }
 
 /**

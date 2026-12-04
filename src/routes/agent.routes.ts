@@ -1,6 +1,10 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { runOwnerAgentChat } from '../services/agent.service.js';
+import {
+  clearOwnerChatHistory,
+  getOwnerChatHistory,
+  runOwnerAgentChat,
+} from '../services/agent.service.js';
 import { getBusinessById } from '../services/business.service.js';
 import { listBusinessPermissions } from '../services/wallet.service.js';
 import {
@@ -28,6 +32,29 @@ agentRoutes.post(
       message: body.data.message,
     });
     return c.json(result);
+  },
+);
+
+agentRoutes.get(
+  '/:businessId/agent/history',
+  requireBusinessAccess(['owner', 'operator']),
+  async (c) => {
+    const limit = Number(c.req.query('limit') ?? '50');
+    const messages = await getOwnerChatHistory(
+      c.get('businessId'),
+      c.get('user').id,
+      Number.isFinite(limit) ? limit : 50,
+    );
+    return c.json({ messages });
+  },
+);
+
+agentRoutes.delete(
+  '/:businessId/agent/history',
+  requireBusinessAccess(['owner', 'operator']),
+  async (c) => {
+    await clearOwnerChatHistory(c.get('businessId'), c.get('user').id);
+    return c.json({ cleared: true });
   },
 );
 

@@ -47,6 +47,22 @@ export default function DashboardChatPage() {
 
   const activeBiz = businesses.find((b) => b.id === activeBusinessId) ?? null;
 
+  async function loadChatHistory(bizId: string) {
+    try {
+      const res = await apiRequest<{
+        messages: Array<{ role: 'user' | 'assistant'; content: string }>;
+      }>(`/api/v1/businesses/${bizId}/agent/history?limit=60`);
+      setChatLog(
+        (res.messages ?? []).map((m) => ({
+          role: m.role === 'user' ? 'owner' : 'veyra',
+          text: m.content,
+        })),
+      );
+    } catch {
+      setChatLog([]);
+    }
+  }
+
   useEffect(() => {
     const token = getStoredAuthToken();
     if (!token) {
@@ -55,13 +71,15 @@ export default function DashboardChatPage() {
     }
 
     apiRequest<{ businesses: BusinessRow[] }>('/api/v1/businesses')
-      .then((res) => {
+      .then(async (res) => {
         if (res.businesses.length === 0) {
           router.replace('/connect?newBusiness=1');
           return;
         }
         setBusinesses(res.businesses);
-        setActiveBusinessId(res.businesses[0]!.id);
+        const firstId = res.businesses[0]!.id;
+        setActiveBusinessId(firstId);
+        await loadChatHistory(firstId);
       })
       .catch(() => {
         setStoredAuthToken(null);
@@ -76,8 +94,16 @@ export default function DashboardChatPage() {
 
   async function handleSwitchBusiness(nextId: string) {
     setActiveBusinessId(nextId);
-    setChatLog([]);
     await apiRequest(`/api/v1/businesses/${nextId}/switch`, { method: 'POST' }).catch(() => {});
+    await loadChatHistory(nextId);
+  }
+
+  async function handleClearChat() {
+    if (!activeBusinessId) return;
+    setChatLog([]);
+    await apiRequest(`/api/v1/businesses/${activeBusinessId}/agent/history`, {
+      method: 'DELETE',
+    }).catch(() => {});
   }
 
   async function sendMessage(rawText: string) {
@@ -166,7 +192,7 @@ export default function DashboardChatPage() {
           {chatLog.length > 0 && (
             <button
               type="button"
-              onClick={() => setChatLog([])}
+              onClick={handleClearChat}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12.5px] font-medium text-[#5C615B] hover:text-[#0A0B0A] bg-white border border-[#0A0B0A]/12 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
