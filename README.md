@@ -15,6 +15,7 @@ Veyra turns money a business is owed into verified business treasury: it capture
 | **Web Application & Landing** | https://veyra-web-production-00c736eb.up.railway.app |
 | **Owner Onboarding (`/connect`)** | https://veyra-web-production-00c736eb.up.railway.app/connect |
 | **Business Dashboard (`/dashboard`)** | https://veyra-web-production-00c736eb.up.railway.app/dashboard |
+| **Dedicated Agent Chat (`/dashboard/chat`)** | https://veyra-web-production-00c736eb.up.railway.app/dashboard/chat |
 | **Live Settled Checkout Slip** | https://veyra-web-production-00c736eb.up.railway.app/pay/VEY-MYMBXOM6FU |
 | **Backend API Health** | https://veyra-api-production-178c1818.up.railway.app/api/v1/health |
 
@@ -35,6 +36,20 @@ Every core capability below has been executed and verified live on **Celo Mainne
 
 ---
 
+## Live Two-Way WhatsApp Collections & Negotiation Proofs
+
+Verified end-to-end across two real phones on **Meta WhatsApp Cloud API (`v23.0`)** (`+1 555-169-3319` permanent System User token, `13` live inbound/outbound WhatsApp messages persisted with delivery/read receipts) against overdue receivable **Brightline Stores (`NGN 5,000.00`)**:
+
+| Scenario | Debtor Action / Trigger | Live Verified Outcome |
+| :--- | :--- | :--- |
+| **1. Autonomous Collection Sweep** | Triggered from **Collections** tab (`POST /collections/sweep`) or Veyra Chat | Delivered branded WhatsApp reminder with live fixed-amount checkout link (`VEY-HZJSUFTYSN`, opens cleanly with live `cNGN` \| `USD₮` switcher) |
+| **2. Policy-Bounded Instalment** | Debtor replied: *"can i pay half now and the rest next week?"* | Classified `requests_partial_payment`, auto-approved within owner policy, created `payment_arrangements` record + 50% partial checkout link (`VEY-KGZSIFZCWG`, `NGN 2,500.00`), delivered immediately on WhatsApp |
+| **3. Discount Escalation + Owner Rejection** | Debtor replied: *"can you give me a 20% discount?"* | Classified `requests_discount`, replied on WhatsApp that discounts require owner sign-off, queued `approve_discount_request` in **Collections → Owner Approvals**; owner clicked **Reject** → rejection notice delivered & read live on debtor's WhatsApp |
+| **4. Unverified Payment Claim Guard** | Debtor replied: *"i already paid yesterday"* | Classified `claims_already_paid`, refused to mark paid without on-chain proof, asked debtor for Celo `0x...` transaction hash (which triggers automatic on-chain verification if replied) |
+| **5. Dispute Auto-Pause & Resolution** | Debtor replied: *"This invoice is wrong, some items were damaged"* | Classified `disputes_debt`, flipped invoice to `disputed`, paused automated reminders, queued `resolve_dispute` in **Owner Approvals**; owner clicked **Approve** → invoice re-activated & resolution notice delivered/read on debtor's WhatsApp |
+
+---
+
 ## Verified Live Integrations & Architecture
 
 | Layer | Implementation | Live Status |
@@ -46,8 +61,8 @@ Every core capability below has been executed and verified live on **Celo Mainne
 | **Altana Smart Wallets** | `@altananetwork/sdk@1.2.0` (per-business EIP-7702 smart account, scoped session keys, fail-closed `accountHasKey` + `getKey` enforcement, 1-tx `revokeSession`, ERC-8021 `appCode`) | Live-verified on Celo Mainnet |
 | **Textile FX v2** | `https://api.textilecredit.com/v2` (`cNGN ↔ USD₮`, `includeAttribution: true`, Partner Key or keyless EIP-712 `takerProof`, decoupled from collection status) | Live-verified (`1.50 USD₮ → 2,171.35 cNGN`) |
 | **ERC-8004 Identity** | Canonical Celo registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` | Minted & live (`Agent #10237`) |
-| **LLM Operator** | Groq (`openai/gpt-oss-120b` with `reasoning_effort: 'low'`) structured tool calling strictly bounded by deterministic policy engine | Live-verified |
-| **WhatsApp Business** | Meta Cloud API `v23.0` (`GET/POST /api/v1/webhooks/whatsapp`, HMAC-SHA256 verification, permanent System User token, dual Owner Chat + Debtor Reply routing) | Live-verified two-way on `+1 555-169-3319` |
+| **LLM Operator** | Groq (`openai/gpt-oss-120b` with automatic `429` backoff & fallback to `openai/gpt-oss-20b`), persistent DB chat history, structured tool calling bounded by deterministic policy engine | Live-verified |
+| **WhatsApp Business** | Meta Cloud API `v23.0` (`GET/POST /api/v1/webhooks/whatsapp`, HMAC-SHA256 verification, permanent System User token, dual Owner Chat + two-way Debtor Negotiation & Approval Reply routing) | Live-verified two-way on `+1 555-169-3319` |
 
 ---
 
@@ -89,8 +104,8 @@ npm run dev                       # Start Next.js frontend on http://localhost:3
 - **Auth:** `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/whatsapp-phone`
 - **Businesses & Policies:** `POST/GET /api/v1/businesses`, `GET/PATCH /api/v1/businesses/:businessId`, `POST /api/v1/businesses/:businessId/switch`, `GET/PATCH /api/v1/businesses/:businessId/policies/:policyType`, `POST /api/v1/businesses/:businessId/agent/pause|resume`, `GET /api/v1/businesses/:businessId/activity`
 - **Altana Wallet & Permissions:** `POST /api/v1/businesses/:businessId/wallet/provision`, `GET /api/v1/businesses/:businessId/wallet`, `POST /api/v1/businesses/:businessId/wallet/permissions/prepare`, `POST /api/v1/businesses/:businessId/wallet/permissions/:permissionId/confirm`, `POST /api/v1/businesses/:businessId/wallet/permissions/:permissionId/revoke`, `GET /api/v1/businesses/erc8004/:agentId`
-- **Receivables & Collections:** `POST/GET /api/v1/businesses/:businessId/receivables`, `POST .../receivables/drafts`, `POST .../receivables/import/preview|commit`, `POST .../receivables/:id/collection-actions`, `GET .../collections`, `GET/POST .../approvals`
+- **Receivables & Collections:** `POST/GET /api/v1/businesses/:businessId/receivables`, `POST .../receivables/drafts`, `POST .../receivables/import/preview|commit`, `POST .../receivables/:id/collection-actions`, `POST .../collections/sweep`, `GET .../collections`, `GET .../messages`, `GET/POST .../approvals`
 - **Payments & Checkout:** `POST /api/v1/businesses/:businessId/payment-requests`, `GET /api/v1/payment-requests/:publicReference`, `POST /api/v1/payment-requests/:publicReference/submit`, `GET /api/v1/businesses/:businessId/payments`
 - **Treasury & Textile FX v2:** `GET /api/v1/businesses/:businessId/treasury`, `GET .../treasury/fx-levels`, `POST .../treasury/conversions/quote`, `POST .../treasury/conversions/execute`, `GET .../treasury/conversions`
-- **Intelligence:** `GET /api/v1/businesses/:businessId/forecast`, `GET .../briefing`, `GET .../priority`, `POST .../obligations`
-- **Owner Agent Chat & WhatsApp Bot:** `POST /api/v1/businesses/:businessId/agent/chat`, `GET .../agent/status`, `GET/POST /api/v1/webhooks/whatsapp`
+- **Intelligence:** `GET /api/v1/businesses/:businessId/forecast`, `GET .../briefing`, `GET .../priority`, `GET/POST .../obligations`, `POST .../affordability-check`
+- **Owner Agent Chat & WhatsApp Bot:** `POST /api/v1/businesses/:businessId/agent/chat`, `GET/DELETE .../agent/history`, `GET .../agent/status`, `GET/POST /api/v1/webhooks/whatsapp`
