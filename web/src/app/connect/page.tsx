@@ -277,7 +277,7 @@ function ConnectFlowInner() {
                               required
                               value={displayName}
                               onChange={(e) => setDisplayName(e.target.value)}
-                              placeholder="e.g. Opeyemi Moses"
+                              placeholder="e.g. John Doe"
                               className="w-full rounded-xl border border-[#0A0B0A]/14 focus:border-[#0A0B0A] focus:outline-none px-4 py-3 text-[14.5px] bg-[#F5F4EE]/45"
                             />
                           </div>
@@ -324,7 +324,7 @@ function ConnectFlowInner() {
                               type="tel"
                               value={whatsappPhone}
                               onChange={(e) => setWhatsappPhone(e.target.value)}
-                              placeholder="+2348167367340"
+                              placeholder="+2348000000000"
                               className="w-full rounded-xl border border-[#0A0B0A]/14 focus:border-[#0A0B0A] focus:outline-none px-4 py-3 text-[14.5px] font-mono-tabular bg-[#F5F4EE]/45"
                             />
                           </div>
