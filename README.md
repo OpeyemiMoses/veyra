@@ -1,113 +1,482 @@
-# Veyra
+<p align="center">
+  <img src="web/public/mascot/hummingbird-perched.png" alt="Veyra Hummingbird Mascot" width="120" />
+</p>
 
-**Intelligent revenue recovery and treasury operations for businesses on Celo Mainnet.**
+<h1 align="center">Veyra</h1>
 
-Veyra turns money a business is owed into verified business treasury: it captures receivables via natural-language **WhatsApp Business** chat, web chat, or validated CSV upload; follows up within owner-defined policy guardrails; collects fixed-amount **Celo Mainnet** stablecoin payments (`cNGN` and `USD₮`) straight into each business's dedicated **Altana** non-custodial smart wallet; independently verifies on-chain `Transfer` logs before updating balances; executes authorised `USD₮ ↔ cNGN` conversions on **Textile FX v2** via scoped, 1-tx-revocable Altana session keys with **ERC-8021** attribution; and delivers deterministic cash-flow intelligence that never conflates promises with verified cash.
+<p align="center">
+  <strong>Autonomous revenue recovery, two-way WhatsApp collections, and programmable stablecoin treasury operations for businesses on Celo Mainnet.</strong>
+</p>
 
-> **Strict Zero-Mocks Standard:** Every blockchain, wallet, FX, database, LLM, and messaging adapter in this repository talks directly to live production endpoints or fails closed cleanly when credentials are not configured. Nothing is faked or stubbed.
+<p align="center">
+  <a href="https://veyra-web-production-00c736eb.up.railway.app">Live App</a> ·
+  <a href="https://veyra-api-production-178c1818.up.railway.app/api/v1/health">Live API Health</a> ·
+  <a href="https://celoscan.io/address/0x5AFFDeC852B5015d0714601c1aa71E35917cc844">CeloScan Agent Wallet</a> ·
+  <a href="https://github.com/OpeyemiMoses/veyra">GitHub Repository</a>
+</p>
 
 ---
 
-## Live Production Deployment
+## 1. Project Overview
+
+**Veyra** turns unpaid business invoices into verified on-chain treasury. Businesses record receivables through natural-language chat (WhatsApp or web) or validated CSV upload; Veyra follows up with debtors over live two-way **WhatsApp Business Cloud API**, negotiates extensions or partial instalments strictly within owner-defined policy guardrails, escalates discounts and disputes to an **Owner Approvals** queue, collects fixed-amount **Celo Mainnet (`42220`)** stablecoin payments (`cNGN` and `USD₮`) directly into each business's isolated non-custodial **Altana** smart wallet, independently verifies ERC-20 `Transfer` logs before updating balances, executes authorized `cNGN ↔ USD₮` conversions on **Textile FX v2** via scoped, 1-tx-revocable Altana session keys carrying **ERC-8021** attribution (`celo_c871b50d856a`), and generates deterministic cash-flow intelligence that never conflates promises with verified cash.
+
+| Field | Value |
+| :--- | :--- |
+| **Category** | Autonomous AI Business Agents · Stablecoin Payments & Treasury (Celo *Agents Open for Business*) |
+| **Status** | Live Beta on Celo Mainnet (`42220`) & Railway Production |
+| **Live Web App** | https://veyra-web-production-00c736eb.up.railway.app |
+| **Live Backend API** | https://veyra-api-production-178c1818.up.railway.app/api/v1/health |
+| **Repository** | https://github.com/OpeyemiMoses/veyra |
+| **ERC-8004 Agent Identity** | `#10237` on Celo Mainnet (`0x8004A169FB4a3325136EB29fA0ceB6D2e539a432`) |
+| **ERC-8021 Attribution Tag** | `celo_c871b50d856a` (`["altana", "celo_c871b50d856a", "veyra"]`) |
+
+> **Strict Zero-Mocks Standard:** Every blockchain, wallet, FX, database, LLM, and messaging adapter in this repository talks directly to live production endpoints or fails closed cleanly when credentials are missing. No external protocol is stubbed or simulated.
+
+---
+
+## 2. Judges Guide
+
+### Project Summary
+- **What it does:** Automates the full business accounts-receivable lifecycle — invoice capture, WhatsApp debtor outreach & negotiation, fixed-amount Celo stablecoin checkout, on-chain payment verification, policy-bounded `cNGN ↔ USD₮` treasury conversion, and cash-flow forecasting.
+- **Problem it solves:** Emerging-market SMEs lose working capital to informal WhatsApp invoicing, manual payment chasing, unverified bank-transfer screenshots, and slow cross-currency FX conversion.
+- **Core innovation:** Separates **LLM reasoning** (parsing chat & negotiating) from **deterministic financial enforcement** (BigInt ledger math, policy guardrails, on-chain `Transfer` proof, and contract-enforced Altana session keys revocable in 1 transaction).
+- **Why it matters:** Demonstrates an AI agent that is genuinely *open for business* on Celo Mainnet — handling real money, real debtors, real FX liquidity, and real owner-controlled safety boundaries.
+
+### Live Demo & Public Surfaces
 
 | Surface | Live URL |
 | :--- | :--- |
-| **Web Application & Landing** | https://veyra-web-production-00c736eb.up.railway.app |
+| **Landing Page** | https://veyra-web-production-00c736eb.up.railway.app |
 | **Owner Onboarding (`/connect`)** | https://veyra-web-production-00c736eb.up.railway.app/connect |
 | **Business Dashboard (`/dashboard`)** | https://veyra-web-production-00c736eb.up.railway.app/dashboard |
 | **Dedicated Agent Chat (`/dashboard/chat`)** | https://veyra-web-production-00c736eb.up.railway.app/dashboard/chat |
-| **Live Settled Checkout Slip** | https://veyra-web-production-00c736eb.up.railway.app/pay/VEY-MYMBXOM6FU |
-| **Backend API Health** | https://veyra-api-production-178c1818.up.railway.app/api/v1/health |
+| **Live Settled Checkout Proof Slip** | https://veyra-web-production-00c736eb.up.railway.app/pay/VEY-MYMBXOM6FU |
+| **Backend Health & Live Config** | https://veyra-api-production-178c1818.up.railway.app/api/v1/health |
+| **Live Integrations Probe (Celo + Textile + Altana)** | https://veyra-api-production-178c1818.up.railway.app/api/v1/health/live-integrations |
 
----
+> **Demo Video:** Not yet linked in this repository (will be added to the submission portal alongside this repo).
 
-## Live Celo Mainnet (`42220`) On-Chain Proofs
+### How to Evaluate (5-Minute Walkthrough)
+1. **Verify Live Production Health:** Open [`/api/v1/health`](https://veyra-api-production-178c1818.up.railway.app/api/v1/health) to confirm live `postgres`, `groq`, `celoRpc`, `erc8004AgentId: "10237"`, `erc8021AppCodes: ["altana", "celo_c871b50d856a", "veyra"]`, and `whatsappOutbound: "configured"`.
+2. **Inspect the Live Settled Checkout Slip:** Open [`/pay/VEY-MYMBXOM6FU`](https://veyra-web-production-00c736eb.up.railway.app/pay/VEY-MYMBXOM6FU) to see a real settled `1.50 USD₮` Celo Mainnet checkout linked to its CeloScan proof.
+3. **Create Your Own Isolated Business Workspace:** Visit [`/connect`](https://veyra-web-production-00c736eb.up.railway.app/connect), register an account, create a business (`NGN` or `USD`), and provision a dedicated counterfactual **Altana** smart wallet on Celo Mainnet in one click.
+4. **Test the Dashboard & Agent Workflows:**
+   - **Overview:** View verified on-chain balances (`cNGN`, `USD₮`, `CELO`), pending receivables, and ranked **Collection Priorities**.
+   - **Receivables:** Create an invoice (or import CSV), generate a fixed-amount checkout link, and open the checkout page to test the live **`cNGN` | `USD₮`** currency switcher powered by Textile FX v2.
+   - **Collections:** Inspect **Owner Approvals**, trigger an **Autonomous Collection Sweep**, and review the **Debtor WhatsApp Feed**.
+   - **Treasury:** Check live Celo balances vs. internal append-only ledger (reconciliation drift), live Textile FX v2 rates, and session key permission status.
+   - **Outlook:** View 7d/30d/90d conservative/expected/optimistic cash-flow projections, add upcoming obligations, and run an **Owner Draw Affordability Check**.
+   - **Veyra Chat (`/dashboard/chat`):** Click the bottom-right hummingbird button and ask in plain language (e.g., *"What is my verified balance?"*, *"Who owes me money?"*, *"Can I withdraw 500 NGN?"*). Chat history persists in PostgreSQL.
+   - **Settings:** Edit collection/treasury policy guardrails, pause/resume the agent, or switch/create isolated business workspaces.
 
-Every core capability below has been executed and verified live on **Celo Mainnet (`42220`)** for business workspace **Opeyemi Ventures** (`0x5AFFDeC852B5015d0714601c1aa71E35917cc844`):
+### Onchain Verification (Celo Mainnet — Chain ID `42220`)
 
-| Milestone | On-Chain Details | CeloScan Proof |
-| :--- | :--- | :--- |
-| **1. Dedicated Altana Business Wallet** | Non-custodial EIP-7702 Altana smart account (`1 Business = 1 Wallet`) | [`0x5AFFDeC8...17cc844`](https://celoscan.io/address/0x5AFFDeC852B5015d0714601c1aa71E35917cc844) |
-| **2. ERC-8004 Agent Identity (`#10237`)** | Canonical registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` — Mint + URI registration | [Mint Tx](https://celoscan.io/tx/0x8a230f3b8afe9351e561e1005bae439857df95618da6e4c1f4d4e3a2b3b266a1) · [URI Update Tx](https://celoscan.io/tx/0x2ff72a1b0011cc27a0fec0b1911e41235bcb2bfb4bbd35c4d19a2e6be1ead66a) |
-| **3. Debtor Checkout Settlement** | Fixed-amount `1.500000 USD₮` checkout (`VEY-MYMBXOM6FU`) independently verified on Celo (`log_index: 10`, Block `84491057`, `0` ledger drift, duplicate replay blocked) | [Settlement Tx](https://celoscan.io/tx/0xdc1e940de0ae7c9e9fada8292ffc966e321457733e2e5c96a8197d5fe83de215) |
-| **4. Altana Scoped Session Key Grant** | `treasury_conversion` session key restricted to `USD₮`, `cNGN`, and Textile FX Celo Reactor (`0xa9AA0a64...35b3`), daily spend cap, 24h expiry — verified on-chain via `accountHasKey` + `getKey` | [Grant Tx](https://celoscan.io/tx/0x65476c47ad2243eda24c6aaedf1f08d656249e0b039bfb4defd4e4170e9eca79) |
-| **5. Live Textile FX v2 Swap (`USD₮ → cNGN`)** | Scoped session key executed atomic `approve + swap`: **`1.500000 USD₮ → 2,171.349270 cNGN`** (`0.000299 USD₮` venue fee, `0` post-swap ledger drift) | [Swap Tx](https://celoscan.io/tx/0x1fcd1a319887ee030de2510ae2a6a6aa4d82c3bc935aabcea4bd6ed9b74ec685) |
-| **6. 1-Tx On-Chain Session Revocation** | Owner revoked session key in 1 tx (`accountHasKey === false` immediately); subsequent conversion attempt hard-blocked (`403 POLICY_BLOCKED`) | [Revoke Tx](https://celoscan.io/tx/0xc2c5a9ba61e220039ca4c563297344459930dd33dfe6bbaddd1b0b9a064405ca) |
-| **7. Live ERC-8021 Tagged Swap (`celo_c871b50d856a`)** | Fresh 24h scoped session grant + atomic Textile FX v2 swap **`1,500.00 cNGN → 1.033104 USD₮`** — on-chain `parseAttribution` verified `["altana", "celo_c871b50d856a", "veyra"]`, `0` ledger drift (`671.35 cNGN` + `1.03 USD₮`) | [Grant Tx](https://celoscan.io/tx/0x5c358996307800dd38847f6d9d780d16f04305078f32c072ba9456200dacbe09) · [Tagged Swap Tx](https://celoscan.io/tx/0x405bea4e9c79c483a8ab27058506bf877fd2881eba3e23f3a2bb476e5e3693e6) |
+Every milestone below was executed and independently verified live on **Celo Mainnet (`42220`)** for business workspace **Opeyemi Ventures** (`0x5AFFDeC852B5015d0714601c1aa71E35917cc844`):
 
----
+| # | Milestone | Live On-Chain Details | CeloScan Proof |
+| :--- | :--- | :--- | :--- |
+| **1** | **Dedicated Altana Business Wallet** | Non-custodial EIP-7702 smart account (`1 Business = 1 Wallet`). Holds live `671.35 cNGN`, `1.03 USD₮`, `2.71 CELO` (`0` ledger drift). | [`0x5AFFDeC8...17cc844`](https://celoscan.io/address/0x5AFFDeC852B5015d0714601c1aa71E35917cc844) |
+| **2** | **ERC-8004 Agent Identity (`#10237`)** | Canonical registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` — Agent minted & metadata URI registered on-chain. | [Mint Tx](https://celoscan.io/tx/0x8a230f3b8afe9351e561e1005bae439857df95618da6e4c1f4d4e3a2b3b266a1) · [URI Tx](https://celoscan.io/tx/0x2ff72a1b0011cc27a0fec0b1911e41235bcb2bfb4bbd35c4d19a2e6be1ead66a) |
+| **3** | **Debtor Checkout Settlement** | Fixed-amount `1.500000 USD₮` checkout (`VEY-MYMBXOM6FU`) verified via ERC-20 `Transfer` log (`Block 84491057`, `log_index: 10`, replay blocked). | [Settlement Tx](https://celoscan.io/tx/0xdc1e940de0ae7c9e9fada8292ffc966e321457733e2e5c96a8197d5fe83de215) |
+| **4** | **Scoped Altana Session Key Grant** | `treasury_conversion` session restricted to `cNGN`, `USD₮`, and Textile Reactor `0xa9AA0a64...35b3`, daily cap, 24h expiry (`accountHasKey === true`). | [Grant Tx 1](https://celoscan.io/tx/0x65476c47ad2243eda24c6aaedf1f08d656249e0b039bfb4defd4e4170e9eca79) |
+| **5** | **Live Textile FX v2 Swap (`USD₮ → cNGN`)** | Scoped session executed atomic `approve + swap`: **`1.500000 USD₮ → 2,171.349270 cNGN`** (`0.000299 USD₮` fee, `0` post-swap drift). | [Swap Tx 1](https://celoscan.io/tx/0x1fcd1a319887ee030de2510ae2a6a6aa4d82c3bc935aabcea4bd6ed9b74ec685) |
+| **6** | **1-Tx On-Chain Session Revocation** | Owner revoked session key in 1 tx (`accountHasKey === false`); follow-up swap hard-blocked (`403 POLICY_BLOCKED`). | [Revoke Tx](https://celoscan.io/tx/0xc2c5a9ba61e220039ca4c563297344459930dd33dfe6bbaddd1b0b9a064405ca) |
+| **7** | **Live ERC-8021 Tagged Swap (`cNGN → USD₮`)** | Fresh 24h scoped session + atomic swap **`1,500.00 cNGN → 1.033104 USD₮`** — on-chain `parseAttribution` verified **`["altana", "celo_c871b50d856a", "veyra"]`**, `0` ledger drift. | [Grant Tx 2](https://celoscan.io/tx/0x5c358996307800dd38847f6d9d780d16f04305078f32c072ba9456200dacbe09) · [Tagged Swap Tx](https://celoscan.io/tx/0x405bea4e9c79c483a8ab27058506bf877fd2881eba3e23f3a2bb476e5e3693e6) |
 
-## Live Two-Way WhatsApp Collections & Negotiation Proofs
-
-Verified end-to-end across two real phones on **Meta WhatsApp Cloud API (`v23.0`)** (`+1 555-169-3319` permanent System User token, `13` live inbound/outbound WhatsApp messages persisted with delivery/read receipts) against overdue receivable **Brightline Stores (`NGN 5,000.00`)**:
-
-| Scenario | Debtor Action / Trigger | Live Verified Outcome |
-| :--- | :--- | :--- |
-| **1. Autonomous Collection Sweep** | Triggered from **Collections** tab (`POST /collections/sweep`) or Veyra Chat | Delivered branded WhatsApp reminder with live fixed-amount checkout link (`VEY-HZJSUFTYSN`, opens cleanly with live `cNGN` \| `USD₮` switcher) |
-| **2. Policy-Bounded Instalment** | Debtor replied: *"can i pay half now and the rest next week?"* | Classified `requests_partial_payment`, auto-approved within owner policy, created `payment_arrangements` record + 50% partial checkout link (`VEY-KGZSIFZCWG`, `NGN 2,500.00`), delivered immediately on WhatsApp |
-| **3. Discount Escalation + Owner Rejection** | Debtor replied: *"can you give me a 20% discount?"* | Classified `requests_discount`, replied on WhatsApp that discounts require owner sign-off, queued `approve_discount_request` in **Collections → Owner Approvals**; owner clicked **Reject** → rejection notice delivered & read live on debtor's WhatsApp |
-| **4. Unverified Payment Claim Guard** | Debtor replied: *"i already paid yesterday"* | Classified `claims_already_paid`, refused to mark paid without on-chain proof, asked debtor for Celo `0x...` transaction hash (which triggers automatic on-chain verification if replied) |
-| **5. Dispute Auto-Pause & Resolution** | Debtor replied: *"This invoice is wrong, some items were damaged"* | Classified `disputes_debt`, flipped invoice to `disputed`, paused automated reminders, queued `resolve_dispute` in **Owner Approvals**; owner clicked **Approve** → invoice re-activated & resolution notice delivered/read on debtor's WhatsApp |
-
----
-
-## Verified Live Integrations & Architecture
-
-| Layer | Implementation | Live Status |
-| :--- | :--- | :--- |
-| **Frontend (`web/`)** | Next.js 15 + React 19 + Tailwind CSS (`#F5F4EE` warm off-white, `#0A0B0A` ink, `#D7FF32` acid-lime, sticky morphing navbar, perforated receipt-card design system) | Live on Railway (`veyra-web`) |
-| **Backend API (`src/`)** | TypeScript + Hono + Zod + BigInt-only decimal money engine (`src/lib/money.ts`) | Live on Railway (`veyra-api`) |
-| **Database** | Managed PostgreSQL (`src/db/migrations/001_init.sql`, 22+ tenant-isolated tables, `UNIQUE(chain_id, tx_hash, log_index)` replay guard) | Live on Railway Postgres |
-| **Celo Mainnet RPC** | `viem` on Chain `42220` (`cNGN` `0xF6829D...1a4f` 6 dec, `USD₮` `0x48065f...3D5e` 6 dec) | Live-verified |
-| **Altana Smart Wallets** | `@altananetwork/sdk@1.2.0` (per-business EIP-7702 smart account, scoped session keys, fail-closed `accountHasKey` + `getKey` enforcement, 1-tx `revokeSession`, ERC-8021 `["altana", "celo_c871b50d856a", "veyra"]`) | Live-verified on Celo Mainnet |
-| **ERC-8021 Attribution** | Automatic ERC-8021 Schema-0 suffix (`celo_c871b50d856a`) across both backend Altana executions (`src/integrations/altana/client.ts`) and frontend Checkout wallet sends (`web/src/lib/erc8021.ts`) | Live-verified on-chain (`0x405bea4e...`) |
-| **Textile FX v2** | `https://api.textilecredit.com/v2` (`cNGN ↔ USD₮`, `includeAttribution: true`, Partner Key or keyless EIP-712 `takerProof`, decoupled from collection status) | Live-verified bi-directionally (`USD₮ ↔ cNGN`) |
-| **ERC-8004 Identity** | Canonical Celo registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` | Minted & live (`Agent #10237`) |
-| **LLM Operator** | Groq (`openai/gpt-oss-120b` with automatic `429` backoff & fallback to `openai/gpt-oss-20b`), persistent DB chat history, structured tool calling bounded by deterministic policy engine | Live-verified |
-| **WhatsApp Business** | Meta Cloud API `v23.0` (`GET/POST /api/v1/webhooks/whatsapp`, HMAC-SHA256 verification, permanent System User token, dual Owner Chat + two-way Debtor Negotiation & Approval Reply routing) | Live-verified two-way on `+1 555-169-3319` |
-
----
-
-## Core Safety & Financial Principles
-
-1. **Deterministic Rules Own Math & Policy:** The LLM parses natural language and calls tools, while deterministic TypeScript services own every balance, policy check, reminder cap, dispute pause, and cash-flow projection.
-2. **On-Chain Proof Only:** Screenshots or chat messages (`"I already paid"`) never mark a receivable paid. Only an independently verified Celo `Transfer` log matching contract, recipient, and non-replayed `(chain_id, tx_hash, log_index)` credits the ledger.
-3. **Collection & Treasury FX Are Decoupled:** Checkout settles 1:1 in the receivable's currency (`NGN → cNGN`, `USD → USD₮`). Post-collection FX runs independently so an expired quote or failed swap never un-pays a collected invoice or strands funds.
-4. **Promises ≠ Cash:** Verified on-chain treasury, unpaid receivables, debtor promises, disputed balances (excluded from forecasts), and recorded obligations are strictly separated everywhere.
-5. **1 Business = 1 Isolated Wallet:** Owners can run multiple businesses under one login with strict `business_id` data isolation, separate policies, separate Altana wallets, and instant pause/revoke controls.
-
----
-
-## Quick Start (Local Development)
-
-### Backend API
+#### Independently Verify ERC-8021 Attribution On-Chain
 ```bash
-npm install
-cp .env.example .env      # Add PostgreSQL, Groq, WhatsApp, and optional Textile/ERC-8021 env vars
-npm run db:migrate        # Apply PostgreSQL schema (src/db/migrations/001_init.sql)
-npm run verify:live       # Run live Celo + Textile FX + Altana + Postgres verification
-npm test                  # Run unit + live integration test suite (zero mocks)
-npm run dev               # Start API server on http://localhost:3001
+node --input-type=module -e "
+import { createPublicClient, http } from 'viem';
+import { celo } from 'viem/chains';
+import { parseAttribution } from '@altananetwork/sdk';
+const client = createPublicClient({ chain: celo, transport: http('https://forno.celo.org') });
+const tx = await client.getTransaction({ hash: '0x405bea4e9c79c483a8ab27058506bf877fd2881eba3e23f3a2bb476e5e3693e6' });
+console.log(parseAttribution(tx.input));
+// => { codes: [ 'altana', 'celo_c871b50d856a', 'veyra' ] }
+"
 ```
 
-### Frontend (`web/`)
-```bash
-cd web
-npm install
-cp .env.local.example .env.local  # Set NEXT_PUBLIC_API_BASE_URL=http://localhost:3001
-npm run dev                       # Start Next.js frontend on http://localhost:3000
+### Live Two-Way WhatsApp Collections Evidence
+Verified end-to-end across two real phones on **Meta WhatsApp Cloud API `v23.0`** (`+1 555-169-3319` permanent System User token, `13` live inbound/outbound WhatsApp messages persisted with delivery/read receipts) against overdue receivable **Brightline Stores (`NGN 5,000.00`)**:
+
+| # | Scenario Tested Live | Real Verified Result |
+| :--- | :--- | :--- |
+| **1** | **Autonomous Collection Sweep** | Delivered branded WhatsApp reminder with live checkout link (`VEY-HZJSUFTYSN`), opened cleanly on debtor's mobile browser. |
+| **2** | **Partial Instalment Request** (*"can i pay half now and the rest next week?"*) | Classified `requests_partial_payment`, auto-approved within policy, created `payment_arrangements` row + 50% partial link (`VEY-KGZSIFZCWG`, `NGN 2,500.00`), delivered on WhatsApp. |
+| **3** | **Discount Escalation + Owner Rejection** (*"can you give me a 20% discount?"*) | Classified `requests_discount`, held for owner sign-off, surfaced in **Owner Approvals**; owner clicked **Reject** → rejection notice delivered & read on debtor's WhatsApp. |
+| **4** | **Unverified Payment Claim Guard** (*"i already paid yesterday"*) | Classified `claims_already_paid`, refused to mark paid without on-chain proof, asked debtor for Celo `0x...` transaction hash. |
+| **5** | **Dispute Auto-Pause + Resolution** (*"This invoice is wrong, some items were damaged"*) | Classified `disputes_debt`, flipped invoice to `disputed`, paused reminders, surfaced in **Owner Approvals**; owner clicked **Approve** → invoice re-activated & resolution notice delivered/read on WhatsApp. |
+
+### Testing Evidence
+- **Automated Test Suite (`npm test` / Vitest):** **`12 / 12` tests passing** (`3/3` test files, zero mocks, live PostgreSQL + Celo Mainnet + Textile FX v2 + Altana + Groq).
+- **Production Builds:** Backend `tsc` (`npm run build`) and Frontend Next.js 15 (`cd web && npm run build`) both pass with 0 TypeScript or lint errors.
+
+### Important Notes for Judges
+- **WhatsApp Sandbox Constraint:** The connected Meta Cloud API test number (`+1 555-169-3319`) uses a permanent System User token and processes real two-way webhooks, but Meta restricts sandbox outbound delivery to 5 whitelisted test numbers until live Meta Business Verification + Utility Template approval is completed. The full **Veyra Chat** and **Collections** experience works immediately for any user via the web dashboard (`/dashboard` and `/dashboard/chat`).
+- **Textile FX v2 Keyless Mode:** Runs live via EIP-712 `TakerControl` wallet proof (`keyless_taker_proof`) with zero mocked quotes; optionally accepts a `TEXTILE_FX_API_KEY` Partner Bearer key when provisioned.
+
+---
+
+## 3. Problem Statement
+
+Small and mid-sized businesses across emerging markets (wholesalers, distributors, agencies, and local merchants) run customer credit informally over WhatsApp and spreadsheets:
+- **Collections leakage:** Owners forget to follow up on overdue invoices or feel awkward chasing repeat customers manually.
+- **Unverified payment claims:** Debtors send edited transfer screenshots or say *"I already paid"*, forcing owners to manually reconcile bank apps before releasing goods.
+- **No safe delegation:** Giving an AI bot unrestricted wallet access or letting an LLM invent discounts or payment math creates unacceptable financial risk.
+- **FX & treasury friction:** Businesses invoicing in Naira (`NGN`) while holding or receiving dollar stablecoins (`USD₮`) face manual exchange steps, opaque rates, and poor cash-flow visibility.
+
+---
+
+## 4. The Solution
+
+Veyra combines a conversational AI operator with strict deterministic financial rails on Celo Mainnet:
+1. **Natural Capture, Structured Ledger:** Owners add receivables via chat, form, or CSV; every figure is stored in BigInt minor units (`src/lib/money.ts`) with zero floating-point drift.
+2. **Policy-Bounded Autonomous Collections:** Veyra conducts two-way WhatsApp outreach, grants extensions or partial payment plans *only* within owner-configured limits, and automatically escalates discounts, disputes, and payment claims.
+3. **Trustless On-Chain Settlement:** Every payment link binds a fixed amount, token contract, and business smart-wallet recipient. Only an independently verified Celo ERC-20 `Transfer` log credits the ledger.
+4. **Non-Custodial Scoped Treasury:** Each business gets its own Altana smart wallet (`1 Business = 1 Wallet`). Conversions on Textile FX v2 run via contract-enforced session keys with explicit contract allowlists, daily caps, expiry, and 1-tx owner revocation.
+5. **Honest Cash-Flow Intelligence:** Verified on-chain cash, unpaid receivables, debtor promises, disputed invoices, and scheduled obligations are strictly separated in every forecast and affordability check.
+
+---
+
+## 5. Key Features
+
+| Feature | How It Works | Why It Matters |
+| :--- | :--- | :--- |
+| **Two-Way WhatsApp Collections & Negotiation** | Meta Cloud API `v23.0` webhook routes owner messages to the Owner Agent and debtor replies through a prompt-injection-hardened intent classifier (`willing_to_pay`, `needs_more_time`, `requests_partial_payment`, `requests_discount`, `disputes_debt`, `claims_already_paid`, `opt_out`). | Automates follow-ups and instalment plans while pausing immediately on disputes or `STOP` opt-outs and notifying debtors when owners approve/reject escalations. |
+| **Fixed-Amount Celo Checkout (`cNGN` \| `USD₮`)** | Generates shareable `/pay/[reference]` links with live Textile FX v2 cross-currency preview, auto-polling Celo confirmation (`15×2s`), replay protection (`UNIQUE(chain_id, tx_hash, log_index)`), and automatic ERC-8021 `celo_c871b50d856a` calldata tagging. | Debtors can pay in Naira (`cNGN`) or Dollars (`USD₮`) with one wallet click; owners get verifiable on-chain finality instead of screenshots. |
+| **Dedicated Altana Smart Wallets & Scoped Sessions** | Provisions an isolated EIP-7702 Altana smart account per business. Owner authorizes restricted `treasury_conversion` session keys (allowlist + spend cap + expiry) verified on-chain via `accountHasKey` + `getKey`, revocable in 1 tx. | Eliminates pooled custody risk and guarantees the agent can never move funds outside owner-approved contracts and caps. |
+| **Decoupled Textile FX v2 Treasury Conversions** | Quotes and executes atomic `approve + swap` (`cNGN ↔ USD₮`) via Textile FX v2 with `includeAttribution: true` and ERC-8021 tags, decoupled from receivable collection status. | A failed or expired FX quote never un-pays a collected invoice or strands customer funds. |
+| **Deterministic Cash-Flow Outlook & Affordability Check** | Computes `7d` / `30d` / `90d` conservative, expected, and optimistic projections separating verified cash from promises and excluding disputed balances, plus an **Owner Draw Affordability Check** against scheduled obligations. | Prevents owners from over-withdrawing based on uncollected promises. |
+| **Persistent Veyra Agent Chat (`/dashboard/chat`)** | Dedicated full-page assistant backed by Groq (`openai/gpt-oss-120b` with automatic `429` retry & fallback to `openai/gpt-oss-20b`), executing deterministic backend tools with PostgreSQL-persisted conversation history. | Lets owners run collections sweeps, inspect balances, add invoices, and check affordability in plain English. |
+| **Multi-Business Workspaces & Editable Guardrails** | Single login supports multiple isolated businesses (`business_id` scoped) with independent wallets, editable collection/treasury policies, and instant agent pause/resume. | Mirrors real SME owners operating multiple storefronts or ventures. |
+
+---
+
+## 6. How It Works
+
+```mermaid
+sequenceDiagram
+    actor Owner
+    participant Web as Veyra Dashboard / Chat
+    participant API as Veyra API (Hono + Policy Engine)
+    participant WA as Meta WhatsApp Cloud API
+    actor Debtor
+    participant Celo as Celo Mainnet (Altana + Textile FX v2)
+
+    Owner->>Web: Create business + Provision Altana wallet + Add receivable
+    Owner->>API: Trigger Collection Sweep (Dashboard or Chat)
+    API->>WA: Send reminder + fixed checkout link (/pay/VEY-...)
+    WA-->>Debtor: Receives WhatsApp reminder & checkout link
+
+    alt Debtor negotiates (instalment / discount / dispute)
+        Debtor->>WA: Replies in natural language
+        WA->>API: HMAC-verified inbound webhook
+        API->>API: Intent classification + deterministic policy check
+        alt Within policy (e.g. 50% partial plan)
+            API->>WA: Auto-generate partial checkout link & reply
+        else Requires owner approval (discount / dispute)
+            API->>Web: Queue in Owner Approvals (auto-pause if disputed)
+            Owner->>Web: Click Approve or Reject
+            API->>WA: Deliver owner's decision live to debtor
+        end
+    end
+
+    Debtor->>Celo: Pay fixed cNGN / USDT via Checkout (ERC-8021 tagged)
+    API->>Celo: Verify Transfer log + block confirmations (zero replay)
+    API->>API: Credit append-only ledger & mark receivable paid
+    Owner->>API: Execute cNGN <-> USDT conversion (scoped Altana session)
+    API->>Celo: Atomic approve + Textile FX v2 swap (ERC-8021 tagged)
 ```
 
 ---
 
-## API Surface (`/api/v1`)
+## 7. System Architecture
 
-- **Health:** `GET /api/v1/health`, `GET /api/v1/health/live-integrations`
-- **Auth:** `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/whatsapp-phone`
-- **Businesses & Policies:** `POST/GET /api/v1/businesses`, `GET/PATCH /api/v1/businesses/:businessId`, `POST /api/v1/businesses/:businessId/switch`, `GET/PATCH /api/v1/businesses/:businessId/policies/:policyType`, `POST /api/v1/businesses/:businessId/agent/pause|resume`, `GET /api/v1/businesses/:businessId/activity`
-- **Altana Wallet & Permissions:** `POST /api/v1/businesses/:businessId/wallet/provision`, `GET /api/v1/businesses/:businessId/wallet`, `POST /api/v1/businesses/:businessId/wallet/permissions/prepare`, `POST /api/v1/businesses/:businessId/wallet/permissions/:permissionId/confirm`, `POST /api/v1/businesses/:businessId/wallet/permissions/:permissionId/revoke`, `GET /api/v1/businesses/erc8004/:agentId`
-- **Receivables & Collections:** `POST/GET /api/v1/businesses/:businessId/receivables`, `POST .../receivables/drafts`, `POST .../receivables/import/preview|commit`, `POST .../receivables/:id/collection-actions`, `POST .../collections/sweep`, `GET .../collections`, `GET .../messages`, `GET/POST .../approvals`
-- **Payments & Checkout:** `POST /api/v1/businesses/:businessId/payment-requests`, `GET /api/v1/payment-requests/:publicReference`, `POST /api/v1/payment-requests/:publicReference/submit`, `GET /api/v1/businesses/:businessId/payments`
-- **Treasury & Textile FX v2:** `GET /api/v1/businesses/:businessId/treasury`, `GET .../treasury/fx-levels`, `POST .../treasury/conversions/quote`, `POST .../treasury/conversions/execute`, `GET .../treasury/conversions`
-- **Intelligence:** `GET /api/v1/businesses/:businessId/forecast`, `GET .../briefing`, `GET .../priority`, `GET/POST .../obligations`, `POST .../affordability-check`
-- **Owner Agent Chat & WhatsApp Bot:** `POST /api/v1/businesses/:businessId/agent/chat`, `GET/DELETE .../agent/history`, `GET .../agent/status`, `GET/POST /api/v1/webhooks/whatsapp`
+```mermaid
+flowchart LR
+    subgraph Clients["User Surfaces"]
+        Landing["Next.js 15 Web App<br/>(/, /connect, /dashboard, /dashboard/chat)"]
+        Checkout["Public Checkout<br/>(/pay/[reference] + ERC-8021)"]
+        WhatsApp["WhatsApp Phones<br/>(Owner & Debtors)"]
+    end
+
+    subgraph Backend["Veyra Backend API (Hono + TypeScript)"]
+        Routes["REST + Webhook Routes (/api/v1)"]
+        Agent["Groq Tool-Calling Operator<br/>(120b + 20b fallback)"]
+        Policy["Deterministic Policy &<br/>BigInt Money Engine"]
+        Services["Receivables · Messaging · Payments<br/>Treasury · Wallet · Forecast"]
+    end
+
+    subgraph Data["Managed Storage"]
+        PG["PostgreSQL (28 Tables)<br/>Tenant-Isolated + Append-Only Ledger"]
+    end
+
+    subgraph Chain["Celo Mainnet (Chain 42220)"]
+        Altana["Altana EIP-7702 Smart Wallets<br/>(Scoped Sessions + ERC-8021)"]
+        ERC8004["ERC-8004 Identity Registry<br/>(Agent #10237)"]
+        Textile["Textile FX v2 Reactor<br/>(cNGN <-> USDT)"]
+        Tokens["cNGN & USDT ERC-20 Contracts"]
+    end
+
+    Landing --> Routes
+    Checkout --> Routes
+    Checkout --> Tokens
+    WhatsApp <--> Routes
+    Routes --> Policy
+    Routes --> Agent
+    Agent --> Services
+    Policy --> Services
+    Services --> PG
+    Services --> Altana
+    Altana --> Textile
+    Altana --> ERC8004
+    Services --> Tokens
+```
+
+### Architectural Highlights
+- **Frontend (`web/`):** Next.js 15 App Router, React 19, Tailwind CSS, `viem` for ABI encoding and browser wallet interaction, and pure-TS ERC-8021 suffix encoding (`web/src/lib/erc8021.ts`).
+- **Backend (`src/`):** TypeScript + Hono REST API with Zod request validation, PBKDF2-SHA512 password hashing, HMAC-signed bearer sessions, AES-256-GCM encryption for session key material at rest, and deterministic BigInt arithmetic (`src/lib/money.ts`).
+- **Database (`src/db/migrations/001_init.sql`):** 28 tenant-isolated PostgreSQL tables including `businesses`, `business_wallets`, `agent_identities`, `business_agent_instances`, `agent_permissions`, `business_policies`, `debtors`, `receivables`, `payment_arrangements`, `payment_requests`, `payments`, `ledger_entries`, `conversions`, `messages`, `debtor_responses`, `agent_conversations`, `obligations`, `approvals`, `audit_events`, and `webhook_events`.
+- **Replay & Drift Guarantees:** `payments` enforces `UNIQUE (chain_id, tx_hash, log_index)`; `ledger_entries` is strictly append-only with unique `idempotency_key`; live treasury reads compare on-chain `balanceOf` against internal ledger balances to report exact reconciliation drift.
+
+---
+
+## 8. Technology Stack
+
+| Category | Technology | Role |
+| :--- | :--- | :--- |
+| **Frontend** | Next.js `15.1.6`, React `19.0.0`, Tailwind CSS `3.4.17`, `lucide-react`, `viem` | Editorial perforated receipt-card UI, onboarding, dashboard, chat, and public Celo checkout |
+| **Backend** | TypeScript `5.7.2`, Hono `4.6.16`, `@hono/node-server`, Zod `3.24.1`, `csv-parse` | Strictly typed API, deterministic policy/forecast engines, CSV import, webhook processing |
+| **Database** | PostgreSQL (`pg` `8.13.1`) | 28-table relational store, append-only financial ledger, persistent chat & message history |
+| **Blockchain & Wallets** | Celo Mainnet (`42220`), `viem` `2.21.58`, `@altananetwork/sdk` `1.2.0` | On-chain `Transfer` verification, per-business EIP-7702 smart wallets, scoped session keys, ERC-8004 & ERC-8021 |
+| **FX & Liquidity** | Textile FX v2 (`https://api.textilecredit.com/v2`) | Indicative & firm RFQ quotes and atomic on-chain `cNGN ↔ USD₮` settlement |
+| **AI / LLM** | Groq (`openai/gpt-oss-120b` + automatic `openai/gpt-oss-20b` fallback) | Owner conversational tool calling and prompt-injection-isolated debtor intent classification |
+| **Messaging** | Meta WhatsApp Business Cloud API (`v23.0`) | Two-way owner chat, autonomous debtor outreach, approval notifications, delivery/read webhooks |
+| **Hosting & Infra** | Railway (`veyra-web`, `veyra-api`, managed `Postgres`) | Continuous production hosting with TLS and environment secret management |
+| **Testing & Tooling** | Vitest `2.1.8`, `tsx` `4.19.2` | Deterministic unit tests + live zero-mock integration test suite |
+
+---
+
+## 9. Integrations and Ecosystem
+
+All smart contracts below are **live Celo Mainnet (`42220`) external ecosystem contracts** integrated directly by Veyra (Veyra deploys no custom Solidity contracts; all smart-account policy enforcement uses Altana's audited account validator):
+
+| Integration | Mainnet Address / Endpoint | What It Enables in Veyra | Status |
+| :--- | :--- | :--- | :--- |
+| **Celo Mainnet RPC** | `https://forno.celo.org` (Chain `42220`) | Direct ERC-20 balance reads, receipt & `Transfer` log verification, and confirmation checks | Live-verified |
+| **cNGN Token** | `0xF6829D7393dAe24509eb1E52eE8e572e2E271a4f` (6 dec) | Naira-denominated invoice settlement & treasury balance | Live-verified |
+| **USD₮ Token** | `0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e` (6 dec) | USD-denominated invoice settlement & treasury balance | Live-verified |
+| **Altana Smart Wallets** | `@altananetwork/sdk@1.2.0` | Non-custodial 1-business-1-wallet provisioning, scoped session keys, 1-tx revocation, `accountHasKey`/`getKey` verification | Live-verified |
+| **ERC-8004 Identity Registry** | `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` | Verifiable on-chain agent identity (**Agent `#10237`**) | Minted & live |
+| **ERC-8021 Builder Attribution** | Code `celo_c871b50d856a` | Automatic Schema-0 attribution suffix on both backend Altana calls and frontend Checkout sends | Live-verified on-chain |
+| **Textile FX v2** | `https://api.textilecredit.com/v2` · Reactor `0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3` | Live `cNGN ↔ USD₮` FX rates, checkout currency switching, and atomic treasury swaps | Live-verified bi-directionally |
+| **Meta WhatsApp Cloud API** | `https://graph.facebook.com/v23.0` | Permanent System User outbound sends + HMAC-SHA256 inbound webhook routing | Live-verified two-way |
+| **Groq Inference API** | `https://api.groq.com/openai/v1` | Low-latency structured tool calling with `429` backoff + model fallback | Live-verified |
+
+---
+
+## 10. Product Walkthrough & Key Surfaces
+
+| Route | Purpose | Highlights |
+| :--- | :--- | :--- |
+| [`/`](https://veyra-web-production-00c736eb.up.railway.app) | Editorial Landing Page | Perforated receipt-card system (`#F5F4EE` / `#0A0B0A` / `#D7FF32`), product overview, and direct entry into `/connect`. |
+| [`/connect`](https://veyra-web-production-00c736eb.up.railway.app/connect) | 3-Step Owner Onboarding | Register/login (with optional WhatsApp number), create isolated business workspace, and provision a dedicated Celo Altana smart wallet. |
+| [`/dashboard`](https://veyra-web-production-00c736eb.up.railway.app/dashboard) | Main Business Console | 6 tabs: **Overview**, **Receivables** (form + CSV import + payment links), **Collections** (Autonomous Sweep, Owner Approvals, Debtor WhatsApp Feed), **Treasury** (on-chain vs. ledger balances, FX swaps, permissions), **Outlook** (forecasts, obligations, affordability check), and **Settings** (editable policy guardrails, workspace switcher, agent pause/resume) + auto-dismissing floating toasts. |
+| [`/dashboard/chat`](https://veyra-web-production-00c736eb.up.railway.app/dashboard/chat) | Dedicated Veyra Assistant | Full-page conversational UI with hummingbird mascot empty state, quick prompts, live tool execution, and persistent DB chat history. |
+| [`/pay/[reference]`](https://veyra-web-production-00c736eb.up.railway.app/pay/VEY-MYMBXOM6FU) | Public Debtor Checkout | Fixed-amount receipt slip, live **`cNGN` \| `USD₮`** payment switcher, one-click wallet send with ERC-8021 attribution, auto-polling on-chain confirmation, and CeloScan proof link. |
+
+---
+
+## 11. Getting Started (Local Development)
+
+### Prerequisites
+- **Node.js `20.x+`** and `npm`
+- **PostgreSQL `15+`** (local or hosted)
+- **Groq API Key** (for live agent chat & debtor intent classification)
+- *(Optional)* Meta WhatsApp Cloud API credentials for live WhatsApp webhooks
+
+### Installation
+```bash
+git clone https://github.com/OpeyemiMoses/veyra.git
+cd veyra
+npm install
+cd web && npm install && cd ..
+```
+
+### Environment Configuration
+Copy the templates and fill in your credentials (never commit `.env` or `.env.local`):
+```bash
+cp .env.example .env
+cp web/.env.local.example web/.env.local   # or set NEXT_PUBLIC_API_BASE_URL=http://localhost:3001
+```
+
+Key backend variables (see [`.env.example`](.env.example)):
+- `DATABASE_URL` — PostgreSQL connection string
+- `AUTH_SESSION_SECRET` & `SESSION_KEY_ENCRYPTION_SECRET` — random 32+ character secrets
+- `GROQ_API_KEY` & `GROQ_MODEL` (`openai/gpt-oss-120b`)
+- `CELO_CHAIN_ID=42220`, `CELO_RPC_URL=https://forno.celo.org`, `ALTANA_CHAIN=celo`
+- `ERC8021_BUILDER_CODE=celo_c871b50d856a`, `ERC8004_AGENT_ID=10237`
+- `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`
+
+Key frontend variables (`web/.env.local`):
+- `NEXT_PUBLIC_API_BASE_URL=http://localhost:3001`
+- `NEXT_PUBLIC_ERC8021_BUILDER_CODE=celo_c871b50d856a`
+
+### Database Setup
+```bash
+npm run db:migrate
+```
+
+### Running Locally
+```bash
+# Terminal 1 — Backend API (http://localhost:3001)
+npm run dev
+
+# Terminal 2 — Frontend Web (http://localhost:3000)
+cd web && npm run dev
+```
+
+### Production Build & Live Verification
+```bash
+npm run build                  # Compile backend TypeScript (tsc)
+cd web && npm run build && cd ..   # Build Next.js 15 production bundle
+npm run verify:live            # Probe live Celo, Textile FX v2, Altana & Postgres
+npm test                       # Run full 12-test Vitest suite (zero mocks)
+```
+
+---
+
+## 12. Live Deployment and Infrastructure
+
+Veyra runs in production on **Railway** across three managed services:
+
+| Service | Runtime | Live URL / Role |
+| :--- | :--- | :--- |
+| **`veyra-web`** | Next.js 15 (`web/`, `--path-as-root`) | https://veyra-web-production-00c736eb.up.railway.app |
+| **`veyra-api`** | Node 20 + Hono (`dist/index.js`) | https://veyra-api-production-178c1818.up.railway.app |
+| **`Postgres`** | Managed PostgreSQL | Private internal Railway network backing all 28 tables |
+
+---
+
+## 13. Security and Trust
+
+- **Authentication & Sessions:** PBKDF2-SHA512 salted password hashes and HMAC-verified session tokens (`src/middleware/auth.middleware.ts`).
+- **Strict Tenant Isolation:** Every database query and API handler validates membership in `business_members` and filters strictly by `business_id` (verified by cross-tenant isolation tests in `tests/integration.live.test.ts`).
+- **Non-Custodial Key Architecture:** The server never stores owner admin private keys. Generated Altana session private keys are encrypted at rest with **AES-256-GCM** (`src/lib/crypto.ts`) and can only act within on-chain contract allowlists, spend caps, and expiry windows.
+- **Fail-Closed Execution:** Before any treasury conversion executes, Veyra queries Celo Mainnet via `accountHasKey` + `getKey` to verify the session is still live and unrevoked. Revoked or expired keys fail closed with `403 POLICY_BLOCKED`.
+- **On-Chain Payment Integrity:** Never credits a receivable on chat text or screenshots. Independently parses Celo `Transfer` event logs matching contract, recipient wallet, confirmations, and `UNIQUE (chain_id, tx_hash, log_index)` replay protection.
+- **Webhook & Prompt-Injection Defense:** Meta webhooks are authenticated via `X-Hub-Signature-256` HMAC-SHA256 and deduplicated via `webhook_events`. Debtor messages are explicitly sandboxed as untrusted data (`UNTRUSTED_DEBTOR_MESSAGE`) before intent classification; `STOP` opt-outs are enforced deterministically before the LLM is even invoked.
+- **Emergency Controls:** Instant agent pause/resume (`POST /agent/pause|resume`), global kill switches (`TREASURY_CONVERSIONS_ENABLED`, `OUTBOUND_MESSAGING_ENABLED`), and 1-tx on-chain Altana session revocation.
+
+---
+
+## 14. Testing and Verification
+
+Verified against the live production stack with **zero mocks**:
+
+| Check | Command | Result |
+| :--- | :--- | :--- |
+| **Deterministic BigInt Money Unit Tests** | `tests/money.test.ts` | **3 / 3 passed** |
+| **Policy Guardrails & Escalation Unit Tests** | `tests/policy.test.ts` | **3 / 3 passed** |
+| **Live End-to-End Integration Suite** (Celo RPC, Altana wallet provisioning, Textile FX v2 quote, tenant isolation, Groq tool execution, Meta HMAC verification) | `tests/integration.live.test.ts` | **6 / 6 passed** |
+| **Total Vitest Suite** | `npm test` | **12 / 12 passed (100%)** |
+| **Backend Type Check & Build** | `npm run build` | **0 errors** |
+| **Frontend Next.js 15 Build & Lint** | `cd web && npm run build` | **0 errors** |
+| **Celo Mainnet End-to-End Money Loop** | Checkout → Grant → Bi-directional Swaps (`USD₮ ↔ cNGN`) → Revoke → ERC-8021 Verification | **Verified live (`0` ledger drift)** |
+| **Two-Phone Live WhatsApp Collections** | Outreach → Instalment → Discount Rejection → Payment Claim Guard → Dispute Pause/Resolution | **Verified live (`13` real WhatsApp msgs)** |
+
+---
+
+## 15. Roadmap
+
+### Completed
+- Multi-business owner auth, workspace isolation, and dedicated counterfactual Altana smart wallets (`1 Business = 1 Wallet`).
+- Celo Mainnet ERC-8004 Agent Identity registration (`#10237`) and automatic ERC-8021 attribution (`celo_c871b50d856a`) across backend & checkout.
+- Fixed-amount Celo checkout (`/pay/[reference]`) with live `cNGN | USD₮` currency switcher, auto-polling confirmation, and replay-proof on-chain verification.
+- Scoped Altana session grant, live bi-directional Textile FX v2 swaps (`USD₮ ↔ cNGN`), and 1-tx on-chain revocation with fail-closed proof.
+- Full two-way Meta WhatsApp Cloud API collections, autonomous sweep, Owner Approvals queue with outbound decision replies, persistent `/dashboard/chat`, cash-flow Outlook, obligations, and affordability checks.
+
+### In Progress
+- Automatic ERC-8004 operator identity (`#10237`) binding in `business_agent_instances` for every newly onboarded business workspace and multi-tenant WhatsApp production readiness.
+
+### Planned
+- Live Meta Business Verification + approved WhatsApp Utility Templates for unrestricted cold outbound debtor messaging beyond Meta's 5-recipient test sandbox.
+- Scheduled background collection sweeps and automated due-date reminder crons.
+- Optional Textile FX Partner API Key integration for zero-prompt automated post-collection conversion.
+- Additional regional Celo stablecoin corridors beyond `cNGN ↔ USD₮`.
+
+---
+
+## 16. Limitations and Known Issues
+
+- **Meta WhatsApp Sandbox Whitelist:** While Meta Business Verification is pending, Meta's test number (`+1 555-169-3319`) only delivers outbound WhatsApp messages to up to 5 manually whitelisted phone numbers. All features remain fully accessible via the web dashboard and `/dashboard/chat`.
+- **Keyless Textile FX Session Proof:** Without a Textile Partner API Key (`TEXTILE_FX_API_KEY`), firm quotes require an EIP-712 `TakerControl` wallet signature (~12h session) before execution. Indicative previews work keyless at all times.
+- **Celo Mainnet MVP Scope:** Supports Celo Mainnet (`42220`) with `cNGN` and `USD₮` only; arbitrary external payouts are disabled by default for owner safety.
+- **Groq Free-Tier TPM Limits:** Automatic retry-after backoff and fallback from `openai/gpt-oss-120b` to `openai/gpt-oss-20b` mitigate 8,000 TPM bursts, though heavy concurrent chat sessions may experience brief retry latency.
+
+---
+
+## 17. API and Developer Documentation
+
+Base URL: `https://veyra-api-production-178c1818.up.railway.app/api/v1`  
+Authenticated routes accept `Authorization: Bearer <token>`.
+
+| Group | Endpoints |
+| :--- | :--- |
+| **Health** | `GET /health`, `GET /health/live-integrations` |
+| **Auth** | `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /auth/whatsapp-phone` |
+| **Businesses & Policies** | `POST/GET /businesses`, `GET/PATCH /businesses/:id`, `POST /businesses/:id/switch`, `GET/PATCH /businesses/:id/policies/:policyType`, `POST /businesses/:id/agent/pause\|resume`, `GET /businesses/:id/activity` |
+| **Altana Wallet & Permissions** | `POST /businesses/:id/wallet/provision`, `GET /businesses/:id/wallet`, `GET /businesses/:id/wallet/permissions`, `POST /businesses/:id/wallet/permissions/prepare`, `POST /businesses/:id/wallet/permissions/:permId/confirm`, `POST /businesses/:id/wallet/permissions/:permId/revoke` |
+| **Receivables & Collections** | `POST/GET /businesses/:id/receivables`, `POST .../receivables/drafts`, `POST .../receivables/import/preview\|commit`, `POST .../receivables/:recId/collection-actions`, `POST .../collections/sweep`, `GET .../collections`, `GET .../messages`, `GET/POST .../approvals` |
+| **Payments & Checkout** | `POST /businesses/:id/payment-requests`, `GET /payment-requests/:publicReference` *(public)*, `POST /payment-requests/:publicReference/submit` *(public)*, `GET /businesses/:id/payments` |
+| **Treasury & Textile FX v2** | `GET /businesses/:id/treasury`, `GET .../treasury/fx-levels`, `POST .../treasury/conversions/quote`, `POST .../treasury/conversions/execute`, `GET .../treasury/conversions` |
+| **Intelligence** | `GET /businesses/:id/forecast`, `GET .../briefing`, `GET .../priority`, `GET/POST .../obligations`, `POST .../affordability-check` |
+| **Agent Chat & Webhooks** | `POST /businesses/:id/agent/chat`, `GET/DELETE .../agent/history`, `GET .../agent/status`, `GET/POST /webhooks/whatsapp` |
+
+Example health check:
+```bash
+curl -s https://veyra-api-production-178c1818.up.railway.app/api/v1/health | jq
+```
+
+---
+
+## 18. Contributing
+
+### Repository Structure
+```text
+veyra/
+├── src/
+│   ├── app.ts                 # Hono app assembly & error handling
+│   ├── config/                # Env schema & Celo asset registry
+│   ├── db/                    # PostgreSQL pool & 28-table migration (001_init.sql)
+│   ├── integrations/          # Live clients: altana, celo, llm (groq), textile, whatsapp
+│   ├── lib/                   # BigInt money math, AES-256-GCM crypto, errors
+│   ├── middleware/            # Auth & business-level RBAC
+│   ├── routes/                # REST & WhatsApp webhook endpoints
+│   ├── scripts/               # ERC-8004 registration & live integration verifier
+│   └── services/              # Core deterministic domain services
+├── tests/                     # Vitest unit & zero-mock live integration tests
+└── web/                       # Next.js 15 frontend (App Router, Tailwind, ERC-8021 checkout)
+```
+
+### Guidelines
+1. Branch from `main` using descriptive names (`feat/...`, `fix/...`).
+2. Maintain strict zero-mocks discipline and BigInt-only money math.
+3. Verify `npm run build`, `cd web && npm run build`, and `npm test` before opening a pull request.
+4. Never commit `.env`, `.env.local`, private keys, or credentials.
+
+---
+
+## 19. License
+
+No `LICENSE` file is currently committed to this repository. All rights remain with the repository author unless an open-source license (such as MIT) is explicitly added.
+
+---
+
+## 20. Contact and Community
+
+- **GitHub Repository:** https://github.com/OpeyemiMoses/veyra
+- **Live Application:** https://veyra-web-production-00c736eb.up.railway.app
+- **CeloScan Agent Wallet:** https://celoscan.io/address/0x5AFFDeC852B5015d0714601c1aa71E35917cc844
+- **ERC-8004 Agent Identity:** `#10237` on Celo Mainnet (`0x8004A169FB4a3325136EB29fA0ceB6D2e539a432`)
