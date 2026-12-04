@@ -169,7 +169,7 @@ export function Footer() {
         <div className="py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-[12.5px] text-[#5C615B]">
           <span>© {new Date().getFullYear()} Veyra. Money earned. Money recovered. Money working.</span>
           <span className="font-mono-tabular text-[12px]">
-            Non-custodial business treasury · Deterministic financial state
+            Non-custodial business treasury · Verified financial records
           </span>
         </div>
       </div>

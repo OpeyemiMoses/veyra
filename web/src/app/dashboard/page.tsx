@@ -597,7 +597,7 @@ export default function DashboardPage() {
                 </div>
                 <div className="mt-2 flex items-center gap-1.5 text-[12px] text-[#146C43] font-medium">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  Live Celo RPC · {treasury ? `${treasury.verifiedOnChainBalances.USDT.formatted} USD₮` : 'No wallet'}
+                  Verified on Celo · {treasury ? `${treasury.verifiedOnChainBalances.USDT.formatted} USD₮` : 'No wallet'}
                 </div>
               </div>
 
@@ -652,7 +652,7 @@ export default function DashboardPage() {
                   <div>
                     <h2 className="text-[16px] font-semibold">Collection Priorities</h2>
                     <p className="text-[12.5px] text-[#5C615B]">
-                      Explainable deterministic ranking · never blindly chases oldest debt
+                      Explainable priority ranking · never blindly chases oldest debt
                     </p>
                   </div>
                   <button
@@ -721,7 +721,7 @@ export default function DashboardPage() {
                     <span className="text-[14.5px] font-semibold">Veyra Operator Chat</span>
                   </div>
                   <span className="font-mono-tabular text-[11px] text-[#D7FF32]">
-                    Live Groq Tool Agent
+                    Active
                   </span>
                 </div>
 
@@ -783,7 +783,7 @@ export default function DashboardPage() {
               >
                 <div className="sm:col-span-2 lg:col-span-3 flex items-center justify-between pb-2 border-b border-[#0A0B0A]/10">
                   <span className="font-semibold text-[15px]">
-                    New Canonical Receivable ({activeBiz.operating_denomination})
+                    New Receivable ({activeBiz.operating_denomination})
                   </span>
                   <button
                     type="button"

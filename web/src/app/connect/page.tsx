@@ -156,8 +156,9 @@ function ConnectFlowInner() {
                 workspace.
               </h1>
               <p className="mt-4 text-[15.5px] leading-relaxed text-[#5C615B]">
-                Every business receives its own Altana smart wallet on Celo, its own deterministic
-                policies, and strict tenant isolation. You remain the administrator at every step.
+                Every business receives its own Altana smart wallet on Celo, its own collection and
+                treasury rules, and complete workspace isolation. You remain the administrator at
+                every step.
               </p>
             </div>
 

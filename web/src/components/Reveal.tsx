@@ -12,11 +12,17 @@ interface RevealProps {
   className?: string;
 }
 
+/**
+ * Bulletproof scroll-reveal wrapper:
+ * - Triggers as soon as any pixel nears the viewport (threshold 0.01 + generous bottom rootMargin)
+ * - Immediately reveals elements already above/inside the viewport on mount
+ * - Includes a scroll + timeout failsafe so NO section can ever remain invisible/blank
+ */
 export function Reveal({
   children,
   variant = 'rise',
   delayMs = 0,
-  durationMs = 760,
+  durationMs = 680,
   className = '',
 }: RevealProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -26,20 +32,52 @@ export function Reveal({
     const el = ref.current;
     if (!el) return;
 
+    const checkInView = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.top <= window.innerHeight + 120) {
+        setVisible(true);
+        return true;
+      }
+      return false;
+    };
+
+    if (checkInView()) return;
+
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting) {
+          if (entry.isIntersecting || entry.boundingClientRect.top <= window.innerHeight + 120) {
             setVisible(true);
-            observer.unobserve(el);
+            observer.disconnect();
+            break;
           }
         }
       },
-      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' },
+      { threshold: 0.01, rootMargin: '120px 0px 120px 0px' },
     );
 
     observer.observe(el);
-    return () => observer.disconnect();
+
+    const onScroll = () => {
+      if (checkInView()) {
+        observer.disconnect();
+        window.removeEventListener('scroll', onScroll);
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+
+    // Safety fallback for tall elements or browsers with suspended observers
+    const fallbackTimer = setTimeout(() => {
+      if (el.getBoundingClientRect().top <= window.innerHeight * 1.4) {
+        setVisible(true);
+      }
+    }, 900);
+
+    return () => {
+      clearTimeout(fallbackTimer);
+      observer.disconnect();
+      window.removeEventListener('scroll', onScroll);
+    };
   }, []);
 
   const variantClass =

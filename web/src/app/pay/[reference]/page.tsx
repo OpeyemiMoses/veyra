@@ -6,14 +6,15 @@ import Link from 'next/link';
 import { encodeFunctionData, parseAbi, type Address } from 'viem';
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   Copy,
   ExternalLink,
   ShieldCheck,
-  Wallet,
 } from 'lucide-react';
 import { VeyraLogo } from '@/components/VeyraLogo';
 import { VeyraMascot } from '@/components/VeyraMascot';
+import { ReceiptCard, ReceiptQrGraphic } from '@/components/ReceiptCard';
 import { apiRequest } from '@/lib/api';
 
 const ERC20_TRANSFER_ABI = parseAbi([
@@ -73,7 +74,7 @@ export default function PublicCheckoutPage() {
       .ethereum;
     if (!eth) {
       setError(
-        'No browser wallet detected (MetaMask / Rabby / MiniPay). You can send the exact token amount manually to the business treasury wallet below and paste your Celo tx hash.',
+        'No browser wallet detected (MetaMask / Rabby / MiniPay). Send the exact amount to the business treasury address below and paste your transaction hash to verify.',
       );
       return;
     }
@@ -84,7 +85,6 @@ export default function PublicCheckoutPage() {
       const from = accounts[0];
       if (!from) throw new Error('No wallet account selected');
 
-      // Switch wallet to Celo Mainnet (42220 = 0xa4ec)
       try {
         await eth.request({
           method: 'wallet_switchEthereumChain',
@@ -150,86 +150,87 @@ export default function PublicCheckoutPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F4EE] text-[#0A0B0A] py-12 px-5">
-      <div className="max-w-[560px] mx-auto space-y-6">
-        <div className="flex items-center justify-between">
+    <div className="min-h-screen bg-[#F5F4EE] text-[#0A0B0A] py-12 px-5 flex flex-col justify-center">
+      <div className="max-w-[500px] w-full mx-auto space-y-6">
+        <div className="flex items-center justify-between px-1">
           <Link href="/">
             <VeyraLogo size="sm" />
           </Link>
-          <span className="font-mono-tabular text-[11.5px] uppercase tracking-[0.1em] text-[#5C615B]">
-            Celo Mainnet Checkout
-          </span>
+          <span className="text-[12.5px] text-[#5C615B]">Verified Celo Checkout</span>
         </div>
 
-        <div className="bg-white border border-[#0A0B0A]/14 p-7 sm:p-9 shadow-[0_32px_70px_-34px_rgba(10,11,10,0.2)]">
-          {loading ? (
-            <div className="py-12 text-center font-mono-tabular text-[13px] text-[#5C615B]">
-              Loading payment request...
-            </div>
-          ) : !checkout ? (
-            <div className="py-10 text-center space-y-3">
-              <AlertTriangle className="w-8 h-8 text-[#B42318] mx-auto" />
-              <div className="font-semibold text-[18px]">Payment request unavailable</div>
-              <p className="text-[14px] text-[#5C615B]">{error}</p>
-            </div>
-          ) : verifiedReceipt?.verified || checkout.status === 'paid' ? (
-            <div className="py-6 text-center space-y-5">
-              <VeyraMascot reaction="celebrate" size={96} className="mx-auto" />
-              <div className="inline-flex items-center gap-2 text-[#146C43] font-mono-tabular text-[12px] uppercase tracking-[0.1em]">
-                <CheckCircle2 className="w-4 h-4" />
-                Verified On-Chain on Celo
-              </div>
-              <h1 className="text-[26px] font-semibold tracking-[-0.03em]">
-                Payment received by {checkout.businessName}
-              </h1>
-              <div className="font-mono-tabular text-[22px] font-semibold bg-[#F5F4EE] py-3 px-4 border border-[#0A0B0A]/10">
-                {checkout.tokenAmountFormatted} {checkout.tokenSymbol}
-              </div>
-              {verifiedReceipt?.explorerUrl && (
-                <a
-                  href={verifiedReceipt.explorerUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 font-mono-tabular text-[12.5px] underline"
-                >
-                  View receipt on CeloScan <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-6">
-              <div className="border-b border-[#0A0B0A]/10 pb-5">
-                <div className="text-[12px] text-[#5C615B]">Payment request from</div>
-                <h1 className="mt-1 text-[24px] font-semibold tracking-[-0.03em]">
-                  {checkout.businessName}
+        {loading ? (
+          <div className="rounded-[24px] bg-white border border-[#0A0B0A]/10 py-14 text-center text-[13.5px] text-[#5C615B]">
+            Loading payment receipt...
+          </div>
+        ) : !checkout ? (
+          <div className="rounded-[24px] bg-white border border-[#0A0B0A]/10 p-10 text-center space-y-3">
+            <AlertTriangle className="w-8 h-8 text-[#B42318] mx-auto" />
+            <div className="font-semibold text-[18px]">Payment link unavailable</div>
+            <p className="text-[14px] text-[#5C615B]">{error}</p>
+          </div>
+        ) : verifiedReceipt?.verified || checkout.status === 'paid' ? (
+          <ReceiptCard
+            top={
+              <div className="py-4 text-center space-y-4">
+                <VeyraMascot reaction="celebrate" size={92} className="mx-auto" />
+                <div className="inline-flex items-center gap-1.5 text-[#146C43] text-[12.5px] font-medium">
+                  <CheckCircle2 className="w-4 h-4" />
+                  Verified on Celo
+                </div>
+                <h1 className="text-[26px] font-semibold tracking-[-0.03em]">
+                  Paid to {checkout.businessName}
                 </h1>
-                {checkout.description && (
-                  <p className="text-[14px] text-[#5C615B] mt-1">{checkout.description}</p>
+                <div className="font-mono-tabular text-[26px] font-semibold">
+                  {checkout.tokenAmountFormatted} {checkout.tokenSymbol}
+                </div>
+              </div>
+            }
+            bottom={
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="text-[#5C615B]">Ref {checkout.reference}</span>
+                {verifiedReceipt?.explorerUrl ? (
+                  <a
+                    href={verifiedReceipt.explorerUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 font-medium text-[#0A0B0A] hover:underline"
+                  >
+                    View on CeloScan <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                ) : (
+                  <span className="font-medium text-[#146C43]">Settled</span>
                 )}
               </div>
+            }
+          />
+        ) : (
+          <ReceiptCard
+            top={
+              <div className="space-y-5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[14px] text-[#5C615B]">Pay link</span>
+                  <span className="px-3.5 py-1 rounded-full bg-[#F0EFEA] font-mono-tabular text-[12.5px] font-medium text-[#0A0B0A]">
+                    {checkout.tokenSymbol}
+                  </span>
+                </div>
 
-              <div className="bg-[#0A0B0A] text-[#F5F4EE] p-5 flex items-baseline justify-between gap-4">
                 <div>
-                  <div className="font-mono-tabular text-[11px] uppercase tracking-[0.1em] text-[#D7FF32]">
-                    Fixed Amount Due (Non-Editable)
-                  </div>
-                  <div className="mt-1.5 font-mono-tabular text-[30px] font-semibold tracking-[-0.03em]">
-                    {checkout.tokenAmountFormatted} {checkout.tokenSymbol}
-                  </div>
+                  <div className="text-[13px] text-[#7B807A]">To</div>
+                  <h1 className="mt-1 text-[28px] sm:text-[32px] font-semibold tracking-[-0.03em] leading-tight">
+                    {checkout.businessName}
+                  </h1>
+                  <p className="mt-2 text-[14.5px] text-[#5C615B]">
+                    Fixed amount:{' '}
+                    <span className="font-mono-tabular font-semibold text-[#0A0B0A]">
+                      {checkout.tokenAmountFormatted} {checkout.tokenSymbol}
+                    </span>
+                    {checkout.description ? ` · ${checkout.description}` : ''}
+                  </p>
                 </div>
-                <div className="text-right font-mono-tabular text-[11.5px] text-[#F5F4EE]/65">
-                  <div>{checkout.networkName}</div>
-                  <div>Chain {checkout.chainId}</div>
-                </div>
-              </div>
 
-              <div className="space-y-3 text-[13px] border border-[#0A0B0A]/12 p-4 bg-[#F5F4EE]/45">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#5C615B]">Reference</span>
-                  <span className="font-mono-tabular font-semibold">{checkout.reference}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#5C615B]">Business Treasury</span>
+                <div className="pt-2 flex items-center justify-between text-[12.5px] text-[#5C615B]">
+                  <span>Business wallet</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -237,7 +238,7 @@ export default function PublicCheckoutPage() {
                       setCopied(true);
                       setTimeout(() => setCopied(false), 1800);
                     }}
-                    className="inline-flex items-center gap-1.5 font-mono-tabular font-medium hover:underline"
+                    className="inline-flex items-center gap-1.5 font-mono-tabular text-[#0A0B0A] hover:underline"
                   >
                     <span>
                       {checkout.recipientWallet.slice(0, 8)}...{checkout.recipientWallet.slice(-6)}
@@ -246,81 +247,88 @@ export default function PublicCheckoutPage() {
                     {copied && <span className="text-[11px] text-[#146C43]">Copied</span>}
                   </button>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#5C615B]">Expires</span>
-                  <span className="font-mono-tabular">
-                    {new Date(checkout.expiresAt).toLocaleString()}
+              </div>
+            }
+            bottom={
+              <div className="space-y-5">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-7">
+                    <div>
+                      <div className="text-[12px] text-[#5C615B]">Network</div>
+                      <div className="mt-0.5 font-mono-tabular text-[15px] font-semibold">Celo</div>
+                    </div>
+                    <div>
+                      <div className="text-[12px] text-[#5C615B]">Reference</div>
+                      <div className="mt-0.5 font-mono-tabular text-[14px] font-semibold">
+                        {checkout.reference}
+                      </div>
+                    </div>
+                  </div>
+                  <ReceiptQrGraphic seed={checkout.reference} size={66} />
+                </div>
+
+                {error && (
+                  <div className="rounded-xl border border-[#B42318]/30 bg-[#B42318]/[0.06] text-[#B42318] px-3.5 py-2.5 text-[12.5px]">
+                    {error}
+                  </div>
+                )}
+
+                {verifiedReceipt && !verifiedReceipt.verified && (
+                  <div className="rounded-xl border border-[#9A6700]/30 bg-[#9A6700]/[0.06] text-[#9A6700] px-3.5 py-2.5 text-[12.5px]">
+                    Status: <strong>{verifiedReceipt.status}</strong> — {verifiedReceipt.message}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={submitting || checkout.status === 'expired'}
+                  onClick={handleWalletPay}
+                  className="veyra-connect-btn w-full rounded-full bg-[#0A0B0A] text-[#F5F4EE] py-3.5 px-6 text-[14.5px] font-medium inline-flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  <span>
+                    {checkout.status === 'expired'
+                      ? 'Payment Link Expired'
+                      : submitting
+                        ? 'Processing on Celo...'
+                        : `Pay with Wallet`}
                   </span>
-                </div>
+                  <ArrowRight className="w-4 h-4 text-[#D7FF32]" />
+                </button>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (txHash.trim()) verifySubmittedHash(txHash);
+                  }}
+                  className="pt-3 border-t border-[#0A0B0A]/10 space-y-2"
+                >
+                  <label className="block text-[12px] text-[#5C615B]">
+                    Already paid from another Celo wallet? Paste transaction hash to verify:
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      value={txHash}
+                      onChange={(e) => setTxHash(e.target.value)}
+                      placeholder="0x..."
+                      className="flex-1 rounded-full bg-white border border-[#0A0B0A]/14 px-4 py-2 font-mono-tabular text-[12.5px]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={submitting || !txHash.trim()}
+                      className="px-4 py-2 rounded-full text-[12.5px] font-semibold bg-[#D7FF32] text-[#0A0B0A] disabled:opacity-50"
+                    >
+                      Verify
+                    </button>
+                  </div>
+                </form>
               </div>
-
-              <div className="text-[12.5px] text-[#5C615B] leading-relaxed">
-                {checkout.note} Screenshots or chat receipts do not confirm payment — only
-                independent Celo on-chain verification marks this obligation paid.
-              </div>
-
-              {error && (
-                <div className="border border-[#B42318]/30 bg-[#B42318]/[0.06] text-[#B42318] px-4 py-3 text-[13px]">
-                  {error}
-                </div>
-              )}
-
-              {verifiedReceipt && !verifiedReceipt.verified && (
-                <div className="border border-[#9A6700]/30 bg-[#9A6700]/[0.06] text-[#9A6700] px-4 py-3 text-[13px]">
-                  Status: <strong>{verifiedReceipt.status}</strong> — {verifiedReceipt.message}
-                </div>
-              )}
-
-              <button
-                type="button"
-                disabled={submitting || checkout.status === 'expired'}
-                onClick={handleWalletPay}
-                className="veyra-connect-btn w-full bg-[#0A0B0A] text-[#F5F4EE] py-4 px-6 text-[15px] font-medium inline-flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                <Wallet className="w-4 h-4 text-[#D7FF32]" />
-                <span>
-                  {checkout.status === 'expired'
-                    ? 'Payment Link Expired'
-                    : submitting
-                      ? 'Processing on Celo...'
-                      : `Pay ${checkout.tokenAmountFormatted} ${checkout.tokenSymbol} with Browser Wallet`}
-                </span>
-              </button>
-
-              {/* Manual Celo tx hash submission */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (txHash.trim()) verifySubmittedHash(txHash);
-                }}
-                className="pt-4 border-t border-[#0A0B0A]/10 space-y-2.5"
-              >
-                <label className="block text-[12px] font-medium text-[#5C615B]">
-                  Already sent from another Celo wallet? Paste transaction hash to verify on-chain:
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    value={txHash}
-                    onChange={(e) => setTxHash(e.target.value)}
-                    placeholder="0x..."
-                    className="flex-1 border border-[#0A0B0A]/18 px-3 py-2 font-mono-tabular text-[12.5px]"
-                  />
-                  <button
-                    type="submit"
-                    disabled={submitting || !txHash.trim()}
-                    className="px-4 py-2 text-[13px] font-semibold bg-[#D7FF32] text-[#0A0B0A] disabled:opacity-50"
-                  >
-                    Verify
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
-        </div>
+            }
+          />
+        )}
 
         <div className="flex items-center justify-center gap-2 text-[12px] text-[#5C615B]">
           <ShieldCheck className="w-4 h-4 text-[#146C43]" />
-          <span>Direct to business treasury · Powered by Veyra on Celo</span>
+          <span>Direct to business treasury · Powered by Veyra</span>
         </div>
       </div>
     </div>

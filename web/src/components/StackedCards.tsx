@@ -1,16 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import {
-  ArrowLeft,
-  ArrowRight,
-  CheckCircle2,
-  FileSpreadsheet,
-  MessageSquare,
-  RefreshCw,
-  ShieldCheck,
-  Wallet,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { ReceiptQrGraphic } from './ReceiptCard';
 
 interface StackStep {
   number: string;
@@ -18,14 +10,16 @@ interface StackStep {
   title: string;
   summary: string;
   surface: 'light' | 'dark';
-  icon: React.ReactNode;
-  preview: {
-    label: string;
-    primary: string;
-    secondary: string;
-    meta: Array<{ k: string; v: string }>;
-    statusText: string;
-  };
+  assetLabel: string;
+  receiptTopLabel: string;
+  headline: string;
+  subline: string;
+  stubLeftLabel: string;
+  stubLeftVal: string;
+  stubMidLabel: string;
+  stubMidVal: string;
+  actionLabel: string;
+  qrSeed: string;
 }
 
 const STACK_STEPS: StackStep[] = [
@@ -34,100 +28,90 @@ const STACK_STEPS: StackStep[] = [
     tag: 'Capture',
     title: 'A receivable is recorded',
     summary:
-      'Enter an obligation via WhatsApp, web chat, or validated CSV import. Veyra asks for missing fields instead of inventing amounts or due dates.',
+      'Enter what a customer owes via WhatsApp, web chat, or spreadsheet upload. Veyra validates every figure and asks for missing details instead of guessing.',
     surface: 'light',
-    icon: <FileSpreadsheet className="w-4 h-4" />,
-    preview: {
-      label: 'Canonical Receivable · Demo Preview',
-      primary: 'NGN 850,000.00',
-      secondary: 'Brightline Stores · Equipment supplied',
-      meta: [
-        { k: 'Due Date', v: '2026-12-10' },
-        { k: 'Settlement Asset', v: 'cNGN on Celo' },
-        { k: 'Channel', v: 'WhatsApp' },
-      ],
-      statusText: 'Validated · Duplicate check passed',
-    },
+    assetLabel: 'cNGN',
+    receiptTopLabel: 'Receivable slip',
+    headline: 'NGN 850,000.00',
+    subline: 'Brightline Stores · Equipment supplied',
+    stubLeftLabel: 'Due date',
+    stubLeftVal: 'Dec 10, 2026',
+    stubMidLabel: 'Status',
+    stubMidVal: 'Open',
+    actionLabel: 'Ready for collection →',
+    qrSeed: 'VEY-RECV-01',
   },
   {
     number: '02',
     tag: 'Outreach',
-    title: 'A fixed payment request is sent',
+    title: 'A fixed payment link is sent',
     summary:
-      'Within owner-approved quiet hours and reminder caps, Veyra introduces itself transparently and sends a non-editable browser checkout link.',
+      'Within your approved hours and reminder limits, Veyra introduces itself politely on WhatsApp and shares a fixed-amount browser checkout link.',
     surface: 'dark',
-    icon: <MessageSquare className="w-4 h-4" />,
-    preview: {
-      label: 'WhatsApp Business Cloud · Policy v1',
-      primary: 'VEY-9F3K2A81',
-      secondary: 'Fixed amount: 850,000.00 cNGN · Expires in 72h',
-      meta: [
-        { k: 'Consent', v: 'Granted' },
-        { k: 'Reminders', v: '1 of 5 max' },
-        { k: 'Dispute Status', v: 'Clear' },
-      ],
-      statusText: 'Delivered via Meta Cloud API · Policy allowed',
-    },
+    assetLabel: 'cNGN',
+    receiptTopLabel: 'Pay link · WhatsApp',
+    headline: 'Brightline Stores',
+    subline: 'Fixed amount 850,000 cNGN · Expires in 72h',
+    stubLeftLabel: 'Reminders',
+    stubLeftVal: '1 of 5 max',
+    stubMidLabel: 'Delivery',
+    stubMidVal: 'Delivered',
+    actionLabel: 'Open pay link →',
+    qrSeed: 'VEY-LINK-02',
   },
   {
     number: '03',
     tag: 'Verification',
-    title: 'On-chain payment is verified',
+    title: 'Payment is verified on-chain',
     summary:
-      'Screenshots and chat claims are never accepted as payment proof. Veyra inspects Celo Mainnet logs independently before crediting the receivable.',
+      'Screenshots and chat claims never count as settled cash. Veyra verifies the real Celo transfer directly on the network before updating the balance.',
     surface: 'light',
-    icon: <CheckCircle2 className="w-4 h-4" />,
-    preview: {
-      label: 'Celo Mainnet RPC · Chain 42220',
-      primary: '+850,000.00 cNGN',
-      secondary: 'ERC-20 Transfer log matched to business treasury',
-      meta: [
-        { k: 'Confirmations', v: '4 blocks' },
-        { k: 'Replay Guard', v: 'Unique (tx, logIndex)' },
-        { k: 'Receivable Balance', v: 'NGN 0.00' },
-      ],
-      statusText: 'Independently verified on-chain',
-    },
+    assetLabel: 'cNGN',
+    receiptTopLabel: 'Verified receipt',
+    headline: '+850,000.00 cNGN',
+    subline: 'Settled directly to business treasury',
+    stubLeftLabel: 'Finality',
+    stubLeftVal: 'Verified',
+    stubMidLabel: 'Balance due',
+    stubMidVal: '₦0.00',
+    actionLabel: 'Verified on Celo ✓',
+    qrSeed: 'VEY-PAID-03',
   },
   {
     number: '04',
     tag: 'Isolation',
-    title: 'Funds arrive in the business treasury',
+    title: 'Funds land in your own wallet',
     summary:
-      'Every business operates its own non-custodial Altana smart wallet on Celo. No pooled accounts, no commingled balances, owner retains full control.',
+      'Every business operates its own dedicated Celo treasury wallet. Funds are never pooled with other businesses, and you keep full control.',
     surface: 'dark',
-    icon: <Wallet className="w-4 h-4" />,
-    preview: {
-      label: 'Dedicated Altana Smart Account',
-      primary: '0x5AFF...cc844',
-      secondary: 'Verified on-chain balance separated from promises',
-      meta: [
-        { k: 'Wallet Isolation', v: '1 Business = 1 Wallet' },
-        { k: 'Owner Authority', v: 'Admin Passkey / Key' },
-        { k: 'Agent Identity', v: 'ERC-8004 #10237' },
-      ],
-      statusText: 'Credited once to append-only ledger',
-    },
+    assetLabel: 'Treasury',
+    receiptTopLabel: 'Business wallet',
+    headline: 'Kano Industrial',
+    subline: 'Dedicated Celo treasury · Non-custodial',
+    stubLeftLabel: 'Isolation',
+    stubLeftVal: '1 Business',
+    stubMidLabel: 'Control',
+    stubMidVal: 'Owner admin',
+    actionLabel: 'Credited to treasury ✓',
+    qrSeed: 'VEY-WALLET-04',
   },
   {
     number: '05',
     tag: 'Treasury FX',
-    title: 'Authorised conversion runs under policy',
+    title: 'Authorised conversion settles',
     summary:
-      'Collection and conversion stay decoupled. Under an explicit treasury policy and scoped session key, Veyra settles cNGN ↔ USD₮ via Textile FX v2.',
+      'Under your approved treasury rules and spending caps, Veyra converts cNGN and USD₮ via Textile FX — leaving collected funds intact if a quote expires.',
     surface: 'light',
-    icon: <RefreshCw className="w-4 h-4" />,
-    preview: {
-      label: 'Textile FX v2 RFQ · ERC-8021 Tagged',
-      primary: '850,000 cNGN → 588.24 USD₮',
-      secondary: 'Firm quote verified · 2 bps venue fee',
-      meta: [
-        { k: 'Session Cap', v: 'Enforced on-chain' },
-        { k: 'Failure Safety', v: 'Original asset preserved' },
-        { k: 'Revocation', v: '1 transaction' },
-      ],
-      statusText: 'Actual output verified on Celo',
-    },
+    assetLabel: 'USD₮',
+    receiptTopLabel: 'FX settlement receipt',
+    headline: '588.24 USD₮',
+    subline: 'Converted from 850,000 cNGN under policy',
+    stubLeftLabel: 'Venue fee',
+    stubLeftVal: '0.02%',
+    stubMidLabel: 'Settles',
+    stubMidVal: 'Instant',
+    actionLabel: 'Settlement verified →',
+    qrSeed: 'VEY-FX-05',
   },
 ];
 
@@ -136,9 +120,8 @@ interface StackedCardsProps {
 }
 
 /**
- * Interactive layered 3D card deck:
- * Cards sit stacked with subtle rotational depth; advancing flips the front card away
- * and lifts the next workflow stage cleanly into focus.
+ * Interactive 5-card layered 3D stack of perforated financial receipts.
+ * Click the stack or step controls to smoothly flip through each stage.
  */
 export function StackedCards({ onInteract }: StackedCardsProps) {
   const [activeIndex, setActiveIndex] = useState(0);
@@ -163,10 +146,10 @@ export function StackedCards({ onInteract }: StackedCardsProps) {
                 key={step.number}
                 type="button"
                 onClick={() => select(idx)}
-                className={`w-full text-left px-4 py-3.5 border transition-all duration-300 flex items-start gap-4 ${
+                className={`w-full text-left px-4 py-3.5 rounded-xl border transition-all duration-300 flex items-start gap-4 ${
                   isActive
                     ? 'bg-[#0A0B0A] text-[#F5F4EE] border-[#0A0B0A]'
-                    : 'bg-transparent text-[#5C615B] border-transparent hover:border-[#0A0B0A]/15 hover:bg-white/60'
+                    : 'bg-transparent text-[#5C615B] border-transparent hover:border-[#0A0B0A]/14 hover:bg-white/70'
                 }`}
               >
                 <span
@@ -200,30 +183,30 @@ export function StackedCards({ onInteract }: StackedCardsProps) {
             <button
               type="button"
               onClick={() => select(activeIndex - 1)}
-              aria-label="Previous stage"
-              className="w-10 h-10 border border-[#0A0B0A]/18 bg-white hover:bg-[#0A0B0A] hover:text-[#F5F4EE] flex items-center justify-center transition-colors"
+              aria-label="Previous receipt"
+              className="w-10 h-10 rounded-full border border-[#0A0B0A]/18 bg-white hover:bg-[#0A0B0A] hover:text-[#F5F4EE] flex items-center justify-center transition-colors"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={() => select(activeIndex + 1)}
-              aria-label="Next stage"
-              className="w-10 h-10 border border-[#0A0B0A] bg-[#0A0B0A] text-[#F5F4EE] hover:bg-[#D7FF32] hover:text-[#0A0B0A] flex items-center justify-center transition-colors"
+              aria-label="Next receipt"
+              className="w-10 h-10 rounded-full border border-[#0A0B0A] bg-[#0A0B0A] text-[#F5F4EE] hover:bg-[#D7FF32] hover:text-[#0A0B0A] flex items-center justify-center transition-colors"
             >
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
           <span className="font-mono-tabular text-[12px] text-[#5C615B]">
-            Stage {activeStep.number} / 05 — Click stack to flip
+            Receipt {activeStep.number} / 05 — Click card to flip
           </span>
         </div>
       </div>
 
-      {/* Right: Layered 3D Flipping Stack */}
+      {/* Right: Layered 3D Flipping Stack of Perforated Receipts */}
       <div className="lg:col-span-7">
         <div
-          className="veyra-stack-stage relative h-[410px] sm:h-[430px] w-full max-w-[580px] mx-auto cursor-pointer"
+          className="veyra-stack-stage relative h-[430px] sm:h-[445px] w-full max-w-[500px] mx-auto cursor-pointer"
           onClick={() => select(activeIndex + 1)}
           role="button"
           tabIndex={0}
@@ -233,10 +216,9 @@ export function StackedCards({ onInteract }: StackedCardsProps) {
               select(activeIndex + 1);
             }
           }}
-          aria-label="Flip stacked workflow card"
+          aria-label="Flip stacked receipt card"
         >
           {STACK_STEPS.map((step, idx) => {
-            // Distance forward in the deck (0 = front card, 1..3 = stacked behind, 4 = flipped past)
             const offset = (idx - activeIndex + STACK_STEPS.length) % STACK_STEPS.length;
             const isFront = offset === 0;
             const isFlippedOut = offset === STACK_STEPS.length - 1;
@@ -250,20 +232,19 @@ export function StackedCards({ onInteract }: StackedCardsProps) {
               opacity = 1;
               zIndex = 30;
             } else if (offset === 1) {
-              transform = 'translate3d(18px, 16px, -60px) rotateY(-4deg) rotateZ(1.6deg) scale(0.965)';
+              transform = 'translate3d(20px, 16px, -60px) rotateY(-4deg) rotateZ(2deg) scale(0.96)';
               opacity = 0.92;
               zIndex = 20;
             } else if (offset === 2) {
-              transform = 'translate3d(34px, 30px, -120px) rotateY(-7deg) rotateZ(3deg) scale(0.93)';
+              transform = 'translate3d(38px, 30px, -120px) rotateY(-7deg) rotateZ(3.6deg) scale(0.92)';
               opacity = 0.72;
               zIndex = 10;
             } else if (isFlippedOut) {
-              // Recently flipped card rotating smoothly out to the left
-              transform = 'translate3d(-72px, -10px, -150px) rotateY(22deg) rotateZ(-5deg) scale(0.90)';
+              transform = 'translate3d(-76px, -12px, -150px) rotateY(22deg) rotateZ(-5deg) scale(0.89)';
               opacity = 0;
               zIndex = 5;
             } else {
-              transform = 'translate3d(46px, 42px, -180px) rotateY(-9deg) rotateZ(4deg) scale(0.90)';
+              transform = 'translate3d(52px, 42px, -180px) rotateY(-9deg) rotateZ(4.5deg) scale(0.89)';
               opacity = 0.35;
               zIndex = 6;
             }
@@ -273,10 +254,10 @@ export function StackedCards({ onInteract }: StackedCardsProps) {
             return (
               <div
                 key={step.number}
-                className={`veyra-stack-card absolute inset-0 border p-7 sm:p-8 flex flex-col justify-between select-none ${
+                className={`veyra-stack-card absolute inset-0 rounded-[24px] overflow-hidden border flex flex-col justify-between select-none ${
                   isDark
-                    ? 'bg-[#0A0B0A] text-[#F5F4EE] border-[#F5F4EE]/16 shadow-[0_32px_64px_-24px_rgba(10,11,10,0.45)]'
-                    : 'bg-white text-[#0A0B0A] border-[#0A0B0A]/14 shadow-[0_32px_64px_-28px_rgba(10,11,10,0.22)]'
+                    ? 'bg-[#111311] text-[#F5F4EE] border-[#F5F4EE]/16 shadow-[0_32px_64px_-24px_rgba(10,11,10,0.45)]'
+                    : 'bg-white text-[#0A0B0A] border-[#0A0B0A]/12 shadow-[0_32px_64px_-28px_rgba(10,11,10,0.2)]'
                 }`}
                 style={{
                   transform,
@@ -285,90 +266,125 @@ export function StackedCards({ onInteract }: StackedCardsProps) {
                   pointerEvents: isFront ? 'auto' : 'none',
                 }}
               >
-                {/* Top row */}
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-2.5">
+                {/* Top crisp white / obsidian receipt half */}
+                <div className="p-7 flex-1 flex flex-col justify-between">
+                  <div className="flex items-center justify-between gap-3">
                     <span
-                      className={`inline-flex items-center justify-center w-8 h-8 ${
-                        isDark ? 'bg-[#D7FF32] text-[#0A0B0A]' : 'bg-[#0A0B0A] text-[#D7FF32]'
-                      }`}
-                    >
-                      {step.icon}
-                    </span>
-                    <span
-                      className={`font-mono-tabular text-[11px] uppercase tracking-[0.12em] ${
+                      className={`text-[13.5px] font-medium ${
                         isDark ? 'text-[#F5F4EE]/60' : 'text-[#5C615B]'
                       }`}
                     >
-                      {step.number} · {step.tag}
+                      {step.receiptTopLabel}
+                    </span>
+                    <span
+                      className={`px-3 py-1 rounded-full font-mono-tabular text-[12px] font-medium ${
+                        isDark
+                          ? 'bg-[#D7FF32] text-[#0A0B0A]'
+                          : 'bg-[#F0EFEA] text-[#0A0B0A]'
+                      }`}
+                    >
+                      {step.assetLabel}
                     </span>
                   </div>
+
+                  <div className="my-5">
+                    <div
+                      className={`text-[12.5px] mb-1 ${
+                        isDark ? 'text-[#F5F4EE]/50' : 'text-[#7B807A]'
+                      }`}
+                    >
+                      Stage {step.number} · {step.tag}
+                    </div>
+                    <div
+                      className={`font-mono-tabular text-[28px] sm:text-[32px] font-semibold tracking-[-0.03em] leading-tight ${
+                        isDark ? 'text-[#F5F4EE]' : 'text-[#0A0B0A]'
+                      }`}
+                    >
+                      {step.headline}
+                    </div>
+                    <div
+                      className={`mt-2 text-[14px] ${
+                        isDark ? 'text-[#F5F4EE]/68' : 'text-[#5C615B]'
+                      }`}
+                    >
+                      {step.subline}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Signature Perforated Tear-Line with Side Notches */}
+                <div className="relative flex items-center">
                   <span
-                    className={`font-mono-tabular text-[11px] px-2.5 py-1 border ${
-                      isDark
-                        ? 'border-[#F5F4EE]/15 text-[#F5F4EE]/75'
-                        : 'border-[#0A0B0A]/12 text-[#5C615B]'
+                    aria-hidden="true"
+                    className={`-ml-3 w-6 h-6 rounded-full bg-[#F5F4EE] border shrink-0 ${
+                      isDark ? 'border-[#F5F4EE]/16' : 'border-[#0A0B0A]/12'
                     }`}
-                  >
-                    {step.preview.label}
-                  </span>
+                  />
+                  <div
+                    aria-hidden="true"
+                    className={`flex-1 border-t-2 border-dashed mx-1 ${
+                      isDark ? 'border-[#F5F4EE]/16' : 'border-[#0A0B0A]/12'
+                    }`}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className={`-mr-3 w-6 h-6 rounded-full bg-[#F5F4EE] border shrink-0 ${
+                      isDark ? 'border-[#F5F4EE]/16' : 'border-[#0A0B0A]/12'
+                    }`}
+                  />
                 </div>
 
-                {/* Main monetary / operational focal figure */}
-                <div className="my-4">
-                  <div
-                    className={`font-mono-tabular text-[26px] sm:text-[32px] font-semibold tracking-[-0.03em] leading-tight ${
-                      isDark ? 'text-[#D7FF32]' : 'text-[#0A0B0A]'
-                    }`}
-                  >
-                    {step.preview.primary}
-                  </div>
-                  <div
-                    className={`mt-1.5 text-[14px] ${
-                      isDark ? 'text-[#F5F4EE]/72' : 'text-[#5C615B]'
-                    }`}
-                  >
-                    {step.preview.secondary}
-                  </div>
-                </div>
-
-                {/* Structured ledger-like metadata */}
+                {/* Bottom tinted receipt stub */}
                 <div
-                  className={`grid grid-cols-3 gap-3 pt-4 border-t ${
-                    isDark ? 'border-[#F5F4EE]/12' : 'border-[#0A0B0A]/10'
+                  className={`p-7 space-y-5 ${
+                    isDark ? 'bg-[#181B18]' : 'bg-[#F4F3EE]/85'
                   }`}
                 >
-                  {step.preview.meta.map((m) => (
-                    <div key={m.k}>
-                      <div
-                        className={`text-[11px] uppercase tracking-[0.06em] ${
-                          isDark ? 'text-[#F5F4EE]/48' : 'text-[#7B807A]'
-                        }`}
-                      >
-                        {m.k}
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-7">
+                      <div>
+                        <div
+                          className={`text-[12px] ${
+                            isDark ? 'text-[#F5F4EE]/55' : 'text-[#5C615B]'
+                          }`}
+                        >
+                          {step.stubLeftLabel}
+                        </div>
+                        <div className="mt-1 font-mono-tabular text-[15px] font-semibold">
+                          {step.stubLeftVal}
+                        </div>
                       </div>
-                      <div className="mt-1 font-mono-tabular text-[12.5px] font-medium truncate">
-                        {m.v}
+                      <div>
+                        <div
+                          className={`text-[12px] ${
+                            isDark ? 'text-[#F5F4EE]/55' : 'text-[#5C615B]'
+                          }`}
+                        >
+                          {step.stubMidLabel}
+                        </div>
+                        <div className="mt-1 font-mono-tabular text-[15px] font-semibold">
+                          {step.stubMidVal}
+                        </div>
                       </div>
                     </div>
-                  ))}
-                </div>
 
-                {/* Verification status footer */}
-                <div
-                  className={`mt-5 pt-3.5 border-t flex items-center justify-between text-[12px] ${
-                    isDark ? 'border-[#F5F4EE]/12 text-[#F5F4EE]/80' : 'border-[#0A0B0A]/10 text-[#0A0B0A]'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-2 font-medium">
-                    <ShieldCheck
-                      className={`w-4 h-4 ${isDark ? 'text-[#D7FF32]' : 'text-[#146C43]'}`}
-                    />
-                    {step.preview.statusText}
-                  </span>
-                  <span className={isDark ? 'text-[#F5F4EE]/45' : 'text-[#7B807A]'}>
-                    Next →
-                  </span>
+                    <ReceiptQrGraphic seed={step.qrSeed} size={58} />
+                  </div>
+
+                  <div
+                    className={`w-full rounded-full py-3 px-5 text-center text-[13.5px] font-medium flex items-center justify-center gap-2 ${
+                      isDark
+                        ? 'bg-[#D7FF32] text-[#0A0B0A]'
+                        : 'bg-[#0A0B0A] text-[#F5F4EE]'
+                    }`}
+                  >
+                    {step.number === '03' || step.number === '04' ? (
+                      <CheckCircle2 className="w-4 h-4" />
+                    ) : (
+                      <ShieldCheck className="w-4 h-4" />
+                    )}
+                    <span>{step.actionLabel}</span>
+                  </div>
                 </div>
               </div>
             );
