@@ -354,7 +354,7 @@ CREATE TABLE IF NOT EXISTS debtor_responses (
   intent TEXT NOT NULL CHECK (
     intent IN (
       'willing_to_pay', 'needs_more_time', 'requests_partial_payment',
-      'disputes_debt', 'claims_already_paid', 'cannot_pay',
+      'requests_discount', 'disputes_debt', 'claims_already_paid', 'cannot_pay',
       'refuses_to_pay', 'opt_out', 'unclear'
     )
   ),

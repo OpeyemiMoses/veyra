@@ -317,6 +317,13 @@ function DashboardContent() {
     [horizon, scenario],
   );
 
+  // Auto-dismiss floating toasts cleanly after 4.5s
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 4500);
+    return () => clearTimeout(t);
+  }, [notice]);
+
   useEffect(() => {
     const token = getStoredAuthToken();
     if (!token) {
@@ -757,26 +764,6 @@ function DashboardContent() {
             </button>
           </div>
         </div>
-
-        {/* Status banner */}
-        {notice && (
-          <div
-            className={`rounded-2xl px-5 py-3.5 border flex items-center justify-between text-[13.5px] ${
-              notice.kind === 'ok'
-                ? 'border-[#146C43]/30 bg-[#146C43]/[0.06] text-[#146C43]'
-                : 'border-[#B42318]/30 bg-[#B42318]/[0.06] text-[#B42318]'
-            }`}
-          >
-            <span>{notice.text}</span>
-            <button
-              type="button"
-              onClick={() => setNotice(null)}
-              className="text-[12px] underline ml-4"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
 
         {/* Fixed Payment Link Perforated Receipt Notice */}
         {generatedLink && (
@@ -2148,6 +2135,27 @@ function DashboardContent() {
           </div>
         )}
       </main>
+
+      {/* Auto-Dismissing Floating Toast */}
+      {notice && (
+        <div
+          role="status"
+          onClick={() => setNotice(null)}
+          className={`fixed bottom-5 left-5 right-20 sm:right-auto sm:max-w-md z-50 cursor-pointer rounded-2xl px-4 py-3 text-[13px] font-medium shadow-[0_18px_42px_-12px_rgba(10,11,10,0.4)] border flex items-center gap-2.5 transition-all ${
+            notice.kind === 'ok'
+              ? 'bg-[#0A0B0A] text-[#F5F4EE] border-[#D7FF32]/40'
+              : 'bg-[#B42318] text-white border-[#B42318]'
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              notice.kind === 'ok' ? 'bg-[#D7FF32]' : 'bg-white'
+            }`}
+          />
+          <span className="leading-snug">{notice.text}</span>
+        </div>
+      )}
 
       {/* Compact Sticky Hummingbird Chat FAB */}
       <Link

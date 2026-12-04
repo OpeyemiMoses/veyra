@@ -134,7 +134,10 @@ export async function sendCollectionWhatsAppMessage(params: {
     String(row.outstanding_amount_minor),
     DENOMINATIONS[denom].minorDecimals,
   );
-  const dueDateStr = String(row.due_date).slice(0, 10);
+  const dueDateStr =
+    row.due_date instanceof Date
+      ? row.due_date.toISOString().slice(0, 10)
+      : String(row.due_date).slice(0, 10);
 
   // Transparent, warm automated assistant message (Decision 06)
   const assetHint =
@@ -669,30 +672,94 @@ export async function decideApproval(params: {
   const payload = (approval.action_payload_json ?? {}) as Record<string, unknown>;
   const receivableId = typeof payload.receivableId === 'string' ? payload.receivableId : null;
 
-  // Apply real operational side-effects when owner approves an escalated debtor item
-  if (params.decision === 'approved' && receivableId) {
-    if (approval.action_type === 'resolve_dispute') {
+  let debtorUpdateMessage = '';
+
+  // Apply real operational side-effects & craft debtor WhatsApp notification
+  if (receivableId) {
+    const infoRes = await query<{
+      business_name: string;
+      debtor_id: string;
+      debtor_name: string;
+      debtor_phone: string | null;
+      denomination: SupportedDenomination;
+      outstanding_amount_minor: string;
+    }>(
+      `SELECT b.name AS business_name, d.id AS debtor_id, d.display_name AS debtor_name,
+              d.phone AS debtor_phone, r.denomination, r.outstanding_amount_minor
+       FROM receivables r
+       JOIN businesses b ON b.id = r.business_id
+       JOIN debtors d ON d.id = r.debtor_id
+       WHERE r.id = $1 AND r.business_id = $2`,
+      [receivableId, params.businessId],
+    );
+    const info = infoRes.rows[0];
+    const bizName = info?.business_name ?? 'the business';
+    const debtorName = info?.debtor_name ?? 'there';
+    const amtFmt = info
+      ? `${info.denomination} ${formatUnitsToDecimal(
+          String(info.outstanding_amount_minor),
+          DENOMINATIONS[info.denomination].minorDecimals,
+        )}`
+      : '';
+
+    if (params.decision === 'approved') {
+      if (approval.action_type === 'resolve_dispute') {
+        await query(
+          `UPDATE receivables
+           SET status = CASE WHEN due_date < CURRENT_DATE THEN 'overdue' ELSE 'open' END,
+               updated_at = NOW()
+           WHERE id = $1 AND business_id = $2 AND status = 'disputed'`,
+          [receivableId, params.businessId],
+        );
+        debtorUpdateMessage = `Hello ${debtorName}, ${bizName} has reviewed and resolved the dispute on your invoice. Your open balance is ${amtFmt}. Let us know whenever you are ready for a fresh payment link.`;
+      } else if (approval.action_type === 'approve_payment_arrangement') {
+        const promisedDate =
+          typeof payload.promisedDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(payload.promisedDate)
+            ? payload.promisedDate
+            : new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+        await query(
+          `INSERT INTO payment_arrangements (business_id, receivable_id, type, terms_json, status, approved_by)
+           VALUES ($1, $2, 'extension', $3, 'active', $4)`,
+          [params.businessId, receivableId, JSON.stringify({ promisedDate, ownerApproved: true }), `owner:${params.userId}`],
+        );
+        await query(
+          `UPDATE receivables SET promised_payment_date = $1::date, updated_at = NOW()
+           WHERE id = $2 AND business_id = $3`,
+          [promisedDate, receivableId, params.businessId],
+        );
+        debtorUpdateMessage = `Hello ${debtorName}, good news! ${bizName} has approved your payment arrangement for ${amtFmt} with a new commitment date of ${promisedDate}.`;
+      } else if (approval.action_type === 'approve_discount_request') {
+        debtorUpdateMessage = `Hello ${debtorName}, ${bizName} has approved your discount request and will follow up with your updated balance shortly.`;
+      }
+    } else {
+      if (approval.action_type === 'approve_discount_request') {
+        debtorUpdateMessage = `Hello ${debtorName}, ${bizName} reviewed your discount request and is unable to offer a discount on this invoice. Your open balance remains ${amtFmt}. You can still pay in full or in instalments anytime.`;
+      } else if (approval.action_type === 'approve_payment_arrangement') {
+        debtorUpdateMessage = `Hello ${debtorName}, ${bizName} was unable to approve the requested payment terms. Your open balance remains ${amtFmt}. Please reply if you would like a payment link or an alternative plan.`;
+      } else if (approval.action_type === 'resolve_dispute') {
+        debtorUpdateMessage = `Hello ${debtorName}, ${bizName} has noted your dispute and will reach out to you directly to resolve it.`;
+      }
+    }
+
+    if (debtorUpdateMessage && info?.debtor_phone) {
+      let providerMessageId: string | null = null;
+      let deliveryStatus = 'sent';
+      try {
+        const sent = await whatsAppClient.sendTextMessage({
+          toPhone: info.debtor_phone,
+          text: debtorUpdateMessage,
+        });
+        providerMessageId = sent.providerMessageId;
+      } catch {
+        deliveryStatus = 'failed';
+      }
       await query(
-        `UPDATE receivables
-         SET status = CASE WHEN due_date < CURRENT_DATE THEN 'overdue' ELSE 'open' END,
-             updated_at = NOW()
-         WHERE id = $1 AND business_id = $2 AND status = 'disputed'`,
-        [receivableId, params.businessId],
-      );
-    } else if (approval.action_type === 'approve_payment_arrangement') {
-      const promisedDate =
-        typeof payload.promisedDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(payload.promisedDate)
-          ? payload.promisedDate
-          : new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
-      await query(
-        `INSERT INTO payment_arrangements (business_id, receivable_id, type, terms_json, status, approved_by)
-         VALUES ($1, $2, 'extension', $3, 'active', $4)`,
-        [params.businessId, receivableId, JSON.stringify({ promisedDate, ownerApproved: true }), `owner:${params.userId}`],
-      );
-      await query(
-        `UPDATE receivables SET promised_payment_date = $1::date, updated_at = NOW()
-         WHERE id = $2 AND business_id = $3`,
-        [promisedDate, receivableId, params.businessId],
+        `INSERT INTO messages (
+          business_id, receivable_id, debtor_id, channel, direction,
+          provider_message_id, content, delivery_status, sent_at
+        )
+        VALUES ($1, $2, $3, 'whatsapp', 'outbound', $4, $5, $6, NOW())`,
+        [params.businessId, receivableId, info.debtor_id, providerMessageId, debtorUpdateMessage, deliveryStatus],
       );
     }
   }
