@@ -40,6 +40,12 @@ interface PublicCheckout {
   note: string;
 }
 
+function formatTokenAmount(raw: string): string {
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return raw;
+  return num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+}
+
 export default function PublicCheckoutPage() {
   const params = useParams<{ reference: string }>();
   const reference = params.reference;
@@ -117,7 +123,7 @@ export default function PublicCheckoutPage() {
       })) as string;
 
       setTxHash(hash);
-      await verifySubmittedHash(hash);
+      await verifySubmittedHash(hash, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Wallet transaction cancelled or failed');
     } finally {
@@ -125,23 +131,32 @@ export default function PublicCheckoutPage() {
     }
   }
 
-  async function verifySubmittedHash(hashToVerify: string) {
+  async function verifySubmittedHash(hashToVerify: string, autoPoll = false) {
     if (!checkout) return;
     setError(null);
     setSubmitting(true);
     try {
-      const res = await apiRequest<{
-        verified?: boolean;
-        idempotentReplay?: boolean;
-        explorerUrl?: string;
-        status?: string;
-        message?: string;
-      }>(`/api/v1/payment-requests/${checkout.reference}/submit`, {
-        method: 'POST',
-        token: null,
-        body: { txHash: hashToVerify.trim() },
-      });
-      setVerifiedReceipt(res);
+      const maxAttempts = autoPoll ? 15 : 4;
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        const res = await apiRequest<{
+          verified?: boolean;
+          idempotentReplay?: boolean;
+          explorerUrl?: string;
+          status?: string;
+          message?: string;
+        }>(`/api/v1/payment-requests/${checkout.reference}/submit`, {
+          method: 'POST',
+          token: null,
+          body: { txHash: hashToVerify.trim() },
+        });
+        setVerifiedReceipt(res);
+        if (res.verified || res.status !== 'confirming') {
+          return;
+        }
+        if (attempt < maxAttempts - 1) {
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'On-chain verification failed');
     } finally {
@@ -182,7 +197,7 @@ export default function PublicCheckoutPage() {
                   Paid to {checkout.businessName}
                 </h1>
                 <div className="font-mono-tabular text-[26px] font-semibold">
-                  {checkout.tokenAmountFormatted} {checkout.tokenSymbol}
+                  {formatTokenAmount(checkout.tokenAmountFormatted)} {checkout.tokenSymbol}
                 </div>
               </div>
             }
@@ -223,7 +238,7 @@ export default function PublicCheckoutPage() {
                   <p className="mt-2 text-[14.5px] text-[#5C615B]">
                     Fixed amount:{' '}
                     <span className="font-mono-tabular font-semibold text-[#0A0B0A]">
-                      {checkout.tokenAmountFormatted} {checkout.tokenSymbol}
+                      {formatTokenAmount(checkout.tokenAmountFormatted)} {checkout.tokenSymbol}
                     </span>
                     {checkout.description ? ` · ${checkout.description}` : ''}
                   </p>
@@ -268,14 +283,19 @@ export default function PublicCheckoutPage() {
                 </div>
 
                 {error && (
-                  <div className="rounded-xl border border-[#B42318]/30 bg-[#B42318]/[0.06] text-[#B42318] px-3.5 py-2.5 text-[12.5px]">
+                  <div className="rounded-xl border border-[#B42318]/30 bg-[#B42318]/[0.06] text-[#B42318] px-3.5 py-2.5 text-[12.5px] break-words [overflow-wrap:anywhere]">
                     {error}
                   </div>
                 )}
 
                 {verifiedReceipt && !verifiedReceipt.verified && (
-                  <div className="rounded-xl border border-[#9A6700]/30 bg-[#9A6700]/[0.06] text-[#9A6700] px-3.5 py-2.5 text-[12.5px]">
-                    Status: <strong>{verifiedReceipt.status}</strong> — {verifiedReceipt.message}
+                  <div className="rounded-xl border border-[#9A6700]/30 bg-[#9A6700]/[0.06] text-[#9A6700] px-3.5 py-2.5 text-[12.5px] break-words [overflow-wrap:anywhere]">
+                    <div className="font-semibold">
+                      {verifiedReceipt.status === 'confirming'
+                        ? 'Confirming on Celo Mainnet...'
+                        : `Status: ${verifiedReceipt.status}`}
+                    </div>
+                    <div className="mt-0.5 opacity-90">{verifiedReceipt.message}</div>
                   </div>
                 )}
 
@@ -298,7 +318,7 @@ export default function PublicCheckoutPage() {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    if (txHash.trim()) verifySubmittedHash(txHash);
+                    if (txHash.trim()) verifySubmittedHash(txHash, true);
                   }}
                   className="pt-3 border-t border-[#0A0B0A]/10 space-y-2"
                 >
