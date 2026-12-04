@@ -150,7 +150,7 @@ export default function PublicCheckoutPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F4EE] text-[#0A0B0A] py-12 px-5 flex flex-col justify-center">
+    <div className="min-h-screen w-full overflow-x-clip bg-[#F5F4EE] text-[#0A0B0A] py-12 px-4 sm:px-5 flex flex-col justify-center">
       <div className="max-w-[500px] w-full mx-auto space-y-6">
         <div className="flex items-center justify-between px-1">
           <Link href="/">
@@ -305,17 +305,17 @@ export default function PublicCheckoutPage() {
                   <label className="block text-[12px] text-[#5C615B]">
                     Already paid from another Celo wallet? Paste transaction hash to verify:
                   </label>
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 min-w-0">
                     <input
                       value={txHash}
                       onChange={(e) => setTxHash(e.target.value)}
                       placeholder="0x..."
-                      className="flex-1 rounded-full bg-white border border-[#0A0B0A]/14 px-4 py-2 font-mono-tabular text-[12.5px]"
+                      className="min-w-0 flex-1 rounded-full bg-white border border-[#0A0B0A]/14 px-4 py-2 font-mono-tabular text-[12.5px]"
                     />
                     <button
                       type="submit"
                       disabled={submitting || !txHash.trim()}
-                      className="px-4 py-2 rounded-full text-[12.5px] font-semibold bg-[#D7FF32] text-[#0A0B0A] disabled:opacity-50"
+                      className="shrink-0 px-4 py-2 rounded-full text-[12.5px] font-semibold bg-[#D7FF32] text-[#0A0B0A] disabled:opacity-50"
                     >
                       Verify
                     </button>

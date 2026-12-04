@@ -68,12 +68,12 @@ export function Navbar({ mode, dashboard, onConnectHover }: NavbarProps) {
     >
       <nav
         aria-label="Primary navigation"
-        className={`mx-auto flex items-center justify-between transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`mx-auto flex items-center justify-between gap-2 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           scrolled
             ? `${
-                mode === 'dashboard' ? 'max-w-[1040px]' : 'max-w-[820px]'
+                mode === 'dashboard' ? 'max-w-[1060px]' : 'max-w-[820px]'
               } rounded-full bg-[#F5F4EE]/92 backdrop-blur-md border border-[#0A0B0A]/12 shadow-[0_14px_38px_-18px_rgba(10,11,10,0.22)] px-4 md:px-5 h-14`
-            : 'max-w-[1380px] rounded-none bg-[#F5F4EE]/88 backdrop-blur-sm border-b border-[#0A0B0A]/10 px-6 md:px-10 h-20'
+            : 'max-w-[1380px] rounded-none bg-[#F5F4EE]/88 backdrop-blur-sm border-b border-[#0A0B0A]/10 px-4 sm:px-6 md:px-10 h-20'
         }`}
       >
         {/* Left: Official Veyra Logo + optional Dashboard Business Switcher */}
@@ -153,7 +153,7 @@ export function Navbar({ mode, dashboard, onConnectHover }: NavbarProps) {
         )}
 
         {mode === 'dashboard' && dashboard && (
-          <div className="hidden lg:flex items-center gap-1">
+          <div className="hidden lg:flex items-center gap-0.5 shrink-0">
             {DASHBOARD_TABS.map((tab) => {
               const active = dashboard.activeTab === tab.id;
               return (
@@ -161,7 +161,7 @@ export function Navbar({ mode, dashboard, onConnectHover }: NavbarProps) {
                   key={tab.id}
                   type="button"
                   onClick={() => dashboard.onSelectTab(tab.id)}
-                  className={`px-3 py-1.5 text-[13px] font-medium transition-colors rounded-md ${
+                  className={`px-2.5 xl:px-3 py-1.5 text-[12.5px] xl:text-[13px] font-medium transition-colors rounded-full whitespace-nowrap ${
                     active
                       ? 'bg-[#0A0B0A] text-[#F5F4EE]'
                       : 'text-[#5C615B] hover:text-[#0A0B0A] hover:bg-[#0A0B0A]/[0.05]'
@@ -175,7 +175,7 @@ export function Navbar({ mode, dashboard, onConnectHover }: NavbarProps) {
         )}
 
         {/* Right Primary Action */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 shrink-0">
           {mode === 'landing' && (
             <>
               <Link

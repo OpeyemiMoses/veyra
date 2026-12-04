@@ -204,9 +204,9 @@ export function StackedCards({ onInteract }: StackedCardsProps) {
       </div>
 
       {/* Right: Layered 3D Flipping Stack of Perforated Receipts */}
-      <div className="lg:col-span-7">
+      <div className="lg:col-span-7 min-w-0 overflow-hidden px-2 sm:px-6 py-8 -my-8">
         <div
-          className="veyra-stack-stage relative h-[430px] sm:h-[445px] w-full max-w-[500px] mx-auto cursor-pointer"
+          className="veyra-stack-stage relative h-[430px] sm:h-[445px] w-full max-w-[460px] mx-auto cursor-pointer"
           onClick={() => select(activeIndex + 1)}
           role="button"
           tabIndex={0}
@@ -232,19 +232,19 @@ export function StackedCards({ onInteract }: StackedCardsProps) {
               opacity = 1;
               zIndex = 30;
             } else if (offset === 1) {
-              transform = 'translate3d(20px, 16px, -60px) rotateY(-4deg) rotateZ(2deg) scale(0.96)';
+              transform = 'translate3d(12px, 12px, -60px) rotateY(-4deg) rotateZ(1.6deg) scale(0.96)';
               opacity = 0.92;
               zIndex = 20;
             } else if (offset === 2) {
-              transform = 'translate3d(38px, 30px, -120px) rotateY(-7deg) rotateZ(3.6deg) scale(0.92)';
+              transform = 'translate3d(22px, 22px, -120px) rotateY(-6deg) rotateZ(2.8deg) scale(0.92)';
               opacity = 0.72;
               zIndex = 10;
             } else if (isFlippedOut) {
-              transform = 'translate3d(-76px, -12px, -150px) rotateY(22deg) rotateZ(-5deg) scale(0.89)';
+              transform = 'translate3d(-36px, -8px, -150px) rotateY(18deg) rotateZ(-4deg) scale(0.89)';
               opacity = 0;
               zIndex = 5;
             } else {
-              transform = 'translate3d(52px, 42px, -180px) rotateY(-9deg) rotateZ(4.5deg) scale(0.89)';
+              transform = 'translate3d(30px, 30px, -180px) rotateY(-8deg) rotateZ(3.6deg) scale(0.89)';
               opacity = 0.35;
               zIndex = 6;
             }
@@ -267,7 +267,7 @@ export function StackedCards({ onInteract }: StackedCardsProps) {
                 }}
               >
                 {/* Top crisp white / obsidian receipt half */}
-                <div className="p-7 flex-1 flex flex-col justify-between">
+                <div className="p-5 sm:p-7 flex-1 flex flex-col justify-between min-w-0">
                   <div className="flex items-center justify-between gap-3">
                     <span
                       className={`text-[13.5px] font-medium ${
@@ -296,7 +296,7 @@ export function StackedCards({ onInteract }: StackedCardsProps) {
                       Stage {step.number} · {step.tag}
                     </div>
                     <div
-                      className={`font-mono-tabular text-[28px] sm:text-[32px] font-semibold tracking-[-0.03em] leading-tight ${
+                      className={`font-mono-tabular text-[22px] sm:text-[28px] font-semibold tracking-[-0.03em] leading-tight break-words ${
                         isDark ? 'text-[#F5F4EE]' : 'text-[#0A0B0A]'
                       }`}
                     >
@@ -336,12 +336,12 @@ export function StackedCards({ onInteract }: StackedCardsProps) {
 
                 {/* Bottom tinted receipt stub */}
                 <div
-                  className={`p-7 space-y-5 ${
+                  className={`p-5 sm:p-7 space-y-5 min-w-0 ${
                     isDark ? 'bg-[#181B18]' : 'bg-[#F4F3EE]/85'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-7">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-5 sm:gap-7 min-w-0">
                       <div>
                         <div
                           className={`text-[12px] ${

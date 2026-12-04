@@ -129,6 +129,17 @@ function formatMinor(minorStr: string, denom: 'NGN' | 'USD') {
   return `${sym}${num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function formatAmount(raw: string | undefined | null, decimals = 2): string {
+  if (!raw) return '0.00';
+  const cleaned = String(raw).replace(/,/g, '').trim();
+  const num = Number(cleaned);
+  if (!Number.isFinite(num)) return cleaned;
+  return num.toLocaleString(undefined, {
+    minimumFractionDigits: Math.min(2, decimals),
+    maximumFractionDigits: decimals,
+  });
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const [bootLoading, setBootLoading] = useState(true);
@@ -464,7 +475,7 @@ export default function DashboardPage() {
   const defaultAsset = activeBiz.operating_denomination === 'NGN' ? 'cNGN' : 'USD₮';
 
   return (
-    <div className="min-h-screen bg-[#F5F4EE] text-[#0A0B0A]">
+    <div className="min-h-screen w-full overflow-x-clip bg-[#F5F4EE] text-[#0A0B0A]">
       {/* Exact same sticky morphing navigation — NO desktop sidebar */}
       <Navbar
         mode="dashboard"
@@ -483,7 +494,7 @@ export default function DashboardPage() {
         }}
       />
 
-      <main className="pt-28 pb-20 px-6 md:px-10 max-w-[1380px] mx-auto space-y-8">
+      <main className="pt-28 pb-20 px-4 sm:px-6 md:px-10 max-w-[1380px] w-full mx-auto space-y-8 min-w-0">
         {/* Contextual Page Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#0A0B0A]/10">
           <div>
@@ -609,27 +620,29 @@ export default function DashboardPage() {
               <ReceiptCard
                 className="veyra-surface-hover"
                 top={
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[12.5px] text-[#5C615B]">Verified Treasury</span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#F0EFEA] font-mono-tabular text-[11px] font-medium">
+                  <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12.5px] text-[#5C615B] truncate">Verified Treasury</span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#F0EFEA] font-mono-tabular text-[11px] font-medium shrink-0">
                         {defaultAsset}
                       </span>
                     </div>
-                    <div className="mt-3 font-mono-tabular text-[28px] font-semibold tracking-[-0.03em]">
+                    <div className="mt-3 font-mono-tabular text-[22px] xl:text-[26px] leading-tight font-semibold tracking-[-0.03em] break-words">
                       {denomSymbol}
-                      {forecast?.verifiedTreasuryBalances.operatingAssetVerified ?? '0.00'}
+                      {formatAmount(forecast?.verifiedTreasuryBalances.operatingAssetVerified, 2)}
                     </div>
                   </div>
                 }
                 bottom={
-                  <div className="flex items-center justify-between text-[12px]">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[12px]">
                     <span className="inline-flex items-center gap-1.5 text-[#146C43] font-medium">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                       Verified on Celo
                     </span>
                     <span className="font-mono-tabular text-[#5C615B]">
-                      {treasury ? `${treasury.verifiedOnChainBalances.CELO.formatted.slice(0, 5)} CELO` : '—'}
+                      {treasury
+                        ? `${formatAmount(treasury.verifiedOnChainBalances.CELO.formatted, 3)} CELO`
+                        : '—'}
                     </span>
                   </div>
                 }
@@ -638,25 +651,25 @@ export default function DashboardPage() {
               <ReceiptCard
                 className="veyra-surface-hover"
                 top={
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[12.5px] text-[#5C615B]">Unpaid Receivables</span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#F0EFEA] font-mono-tabular text-[11px] font-medium">
+                  <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12.5px] text-[#5C615B] truncate">Unpaid Receivables</span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#F0EFEA] font-mono-tabular text-[11px] font-medium shrink-0">
                         Open
                       </span>
                     </div>
-                    <div className="mt-3 font-mono-tabular text-[28px] font-semibold tracking-[-0.03em]">
+                    <div className="mt-3 font-mono-tabular text-[22px] xl:text-[26px] leading-tight font-semibold tracking-[-0.03em] break-words">
                       {denomSymbol}
-                      {forecast?.receivablesSummary.totalUnpaidOutstanding ?? '0.00'}
+                      {formatAmount(forecast?.receivablesSummary.totalUnpaidOutstanding, 2)}
                     </div>
                   </div>
                 }
                 bottom={
-                  <div className="flex items-center justify-between text-[12px] text-[#5C615B]">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[12px] text-[#5C615B]">
                     <span>Overdue</span>
                     <span className="font-mono-tabular font-medium text-[#0A0B0A]">
                       {denomSymbol}
-                      {forecast?.receivablesSummary.overdueUnpaid ?? '0.00'}
+                      {formatAmount(forecast?.receivablesSummary.overdueUnpaid, 2)}
                     </span>
                   </div>
                 }
@@ -665,23 +678,23 @@ export default function DashboardPage() {
               <ReceiptCard
                 className="veyra-surface-hover"
                 top={
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[12.5px] text-[#5C615B]">Promised Inflows</span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#9A6700]/10 text-[#9A6700] text-[11px] font-medium">
+                  <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12.5px] text-[#5C615B] truncate">Promised Inflows</span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#9A6700]/10 text-[#9A6700] text-[11px] font-medium shrink-0">
                         Not Cash
                       </span>
                     </div>
-                    <div className="mt-3 font-mono-tabular text-[28px] font-semibold tracking-[-0.03em] text-[#9A6700]">
+                    <div className="mt-3 font-mono-tabular text-[22px] xl:text-[26px] leading-tight font-semibold tracking-[-0.03em] text-[#9A6700] break-words">
                       {denomSymbol}
-                      {forecast?.receivablesSummary.promisedInflowsSeparate ?? '0.00'}
+                      {formatAmount(forecast?.receivablesSummary.promisedInflowsSeparate, 2)}
                     </div>
                   </div>
                 }
                 bottom={
                   <div className="flex items-center gap-1.5 text-[12px] text-[#9A6700]">
-                    <Clock className="w-3.5 h-3.5" />
-                    Tracked separately from treasury
+                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                    <span>Tracked separately from treasury</span>
                   </div>
                 }
               />
@@ -689,25 +702,25 @@ export default function DashboardPage() {
               <ReceiptCard
                 className="veyra-surface-hover"
                 top={
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[12.5px] text-[#5C615B]">Obligations (30d)</span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#F0EFEA] font-mono-tabular text-[11px] font-medium">
+                  <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12.5px] text-[#5C615B] truncate">Obligations (30d)</span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#F0EFEA] font-mono-tabular text-[11px] font-medium shrink-0">
                         30d
                       </span>
                     </div>
-                    <div className="mt-3 font-mono-tabular text-[28px] font-semibold tracking-[-0.03em]">
+                    <div className="mt-3 font-mono-tabular text-[22px] xl:text-[26px] leading-tight font-semibold tracking-[-0.03em] break-words">
                       {denomSymbol}
-                      {forecast?.recordedObligationsInHorizon ?? '0.00'}
+                      {formatAmount(forecast?.recordedObligationsInHorizon, 2)}
                     </div>
                   </div>
                 }
                 bottom={
-                  <div className="flex items-center justify-between text-[12px] text-[#5C615B]">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[12px] text-[#5C615B]">
                     <span>Expected net</span>
                     <span className="font-mono-tabular font-medium text-[#0A0B0A]">
                       {denomSymbol}
-                      {forecast?.forecastEstimate.estimatedNetPosition ?? '0.00'}
+                      {formatAmount(forecast?.forecastEstimate.estimatedNetPosition, 2)}
                     </span>
                   </div>
                 }
@@ -716,7 +729,7 @@ export default function DashboardPage() {
 
             {/* Priority Queue Receipt + Dark Operator Chat Receipt */}
             <div className="grid lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-6">
+              <div className="lg:col-span-6 min-w-0">
                 <ReceiptCard
                   top={
                     <div>
@@ -804,7 +817,7 @@ export default function DashboardPage() {
               </div>
 
               {/* Dark Perforated Veyra Operator Chat Receipt */}
-              <div className="lg:col-span-6">
+              <div className="lg:col-span-6 min-w-0">
                 <ReceiptCard
                   variant="dark"
                   top={
@@ -847,18 +860,18 @@ export default function DashboardPage() {
                     </div>
                   }
                   bottom={
-                    <form onSubmit={handleSendAgentChat} className="flex gap-2">
+                    <form onSubmit={handleSendAgentChat} className="flex items-center gap-2 min-w-0">
                       <input
                         type="text"
                         value={chatInput}
                         onChange={(e) => setChatInput(e.target.value)}
                         placeholder="Instruct Veyra in plain language..."
-                        className="flex-1 rounded-full bg-[#111311] border border-[#F5F4EE]/16 focus:border-[#D7FF32] focus:outline-none px-4 py-2.5 text-[13.5px] text-[#F5F4EE]"
+                        className="min-w-0 flex-1 rounded-full bg-[#111311] border border-[#F5F4EE]/16 focus:border-[#D7FF32] focus:outline-none px-4 py-2.5 text-[13.5px] text-[#F5F4EE]"
                       />
                       <button
                         type="submit"
                         disabled={chatBusy}
-                        className="rounded-full bg-[#D7FF32] text-[#0A0B0A] px-5 py-2.5 text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                        className="shrink-0 rounded-full bg-[#D7FF32] text-[#0A0B0A] px-4 sm:px-5 py-2.5 text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
                       >
                         <Send className="w-3.5 h-3.5" />
                         {chatBusy ? '...' : 'Send'}
@@ -1073,7 +1086,7 @@ export default function DashboardPage() {
         {/* ==================== TREASURY TAB ==================== */}
         {activeTab === 'treasury' && (
           <div className="grid lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-7 space-y-6">
+            <div className="lg:col-span-7 min-w-0 space-y-6">
               <ReceiptCard
                 top={
                   <div className="space-y-5">
@@ -1116,20 +1129,24 @@ export default function DashboardPage() {
                 bottom={
                   treasury ? (
                     <div className="space-y-4">
-                      <div className="grid grid-cols-3 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         {(['cNGN', 'USDT', 'CELO'] as const).map((sym) => (
-                          <div key={sym}>
+                          <div key={sym} className="min-w-0">
                             <div className="text-[12px] text-[#5C615B]">Verified {sym}</div>
-                            <div className="mt-0.5 font-mono-tabular text-[20px] font-semibold">
-                              {treasury.verifiedOnChainBalances[sym].formatted.slice(0, 10)}
+                            <div className="mt-0.5 font-mono-tabular text-[19px] sm:text-[20px] font-semibold truncate">
+                              {formatAmount(
+                                treasury.verifiedOnChainBalances[sym].formatted,
+                                sym === 'CELO' ? 4 : 2,
+                              )}
                             </div>
                           </div>
                         ))}
                       </div>
                       <div className="pt-3 border-t border-[#0A0B0A]/10 text-[12px] text-[#5C615B] flex flex-wrap justify-between gap-2">
                         <span>
-                          Ledger: {treasury.internalLedgerBalances.cNGN.formatted} cNGN ·{' '}
-                          {treasury.internalLedgerBalances.USDT.formatted} USD₮
+                          Ledger: {formatAmount(treasury.internalLedgerBalances.cNGN.formatted, 2)}{' '}
+                          cNGN · {formatAmount(treasury.internalLedgerBalances.USDT.formatted, 2)}{' '}
+                          USD₮
                         </span>
                         <span className="text-[#146C43] font-medium">On-chain authoritative</span>
                       </div>
@@ -1191,7 +1208,7 @@ export default function DashboardPage() {
             </div>
 
             {/* Dark Live Textile FX v2 Receipt */}
-            <div className="lg:col-span-5">
+            <div className="lg:col-span-5 min-w-0">
               <ReceiptCard
                 variant="dark"
                 top={
@@ -1203,11 +1220,11 @@ export default function DashboardPage() {
                       <RefreshCw className="w-4 h-4 text-[#D7FF32]" />
                     </div>
                     <form id="fx-preview-form" onSubmit={handlePreviewFx} className="space-y-3.5">
-                      <div className="grid grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <select
                           value={fxSource}
                           onChange={(e) => setFxSource(e.target.value as 'USDT' | 'cNGN')}
-                          className="rounded-xl bg-[#1A1D1A] border border-[#F5F4EE]/16 px-3.5 py-2.5 text-[13.5px]"
+                          className="w-full min-w-0 rounded-xl bg-[#1A1D1A] border border-[#F5F4EE]/16 px-3.5 py-2.5 text-[13.5px]"
                         >
                           <option value="USDT">USD₮ → cNGN</option>
                           <option value="cNGN">cNGN → USD₮</option>
@@ -1215,7 +1232,7 @@ export default function DashboardPage() {
                         <input
                           value={fxAmount}
                           onChange={(e) => setFxAmount(e.target.value)}
-                          className="rounded-xl bg-[#1A1D1A] border border-[#F5F4EE]/16 px-3.5 py-2.5 font-mono-tabular text-[14px]"
+                          className="w-full min-w-0 rounded-xl bg-[#1A1D1A] border border-[#F5F4EE]/16 px-3.5 py-2.5 font-mono-tabular text-[14px]"
                         />
                       </div>
                     </form>
@@ -1223,8 +1240,8 @@ export default function DashboardPage() {
                     {fxResult && (
                       <div className="pt-2 space-y-1.5">
                         <div className="text-[12px] text-[#F5F4EE]/55">Estimated output</div>
-                        <div className="font-mono-tabular text-[26px] font-semibold text-[#D7FF32]">
-                          {fxResult.estimatedOutputFormatted}{' '}
+                        <div className="font-mono-tabular text-[22px] sm:text-[26px] leading-tight font-semibold text-[#D7FF32] break-words">
+                          {formatAmount(fxResult.estimatedOutputFormatted, 2)}{' '}
                           {fxSource === 'USDT' ? 'cNGN' : 'USD₮'}
                         </div>
                         <p className="text-[12.5px] text-[#F5F4EE]/70">
@@ -1295,14 +1312,14 @@ export default function DashboardPage() {
               ))}
             </div>
 
-            <div className="grid sm:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               <ReceiptCard
                 top={
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-[12.5px] text-[#5C615B]">Verified Opening Balance</div>
-                    <div className="mt-2 font-mono-tabular text-[28px] font-semibold">
+                    <div className="mt-2 font-mono-tabular text-[22px] xl:text-[26px] leading-tight font-semibold break-words">
                       {denomSymbol}
-                      {forecast.verifiedTreasuryBalances.operatingAssetVerified}
+                      {formatAmount(forecast.verifiedTreasuryBalances.operatingAssetVerified, 2)}
                     </div>
                   </div>
                 }
@@ -1311,13 +1328,13 @@ export default function DashboardPage() {
 
               <ReceiptCard
                 top={
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-[12.5px] text-[#5C615B]">
                       Estimated Inflows ({scenario})
                     </div>
-                    <div className="mt-2 font-mono-tabular text-[28px] font-semibold">
+                    <div className="mt-2 font-mono-tabular text-[22px] xl:text-[26px] leading-tight font-semibold break-words">
                       {denomSymbol}
-                      {forecast.forecastEstimate.estimatedInflows}
+                      {formatAmount(forecast.forecastEstimate.estimatedInflows, 2)}
                     </div>
                   </div>
                 }
@@ -1327,20 +1344,20 @@ export default function DashboardPage() {
               <ReceiptCard
                 variant="dark"
                 top={
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-[12.5px] text-[#D7FF32]">
                       Projected Net Position ({horizon})
                     </div>
-                    <div className="mt-2 font-mono-tabular text-[28px] font-semibold text-[#D7FF32]">
+                    <div className="mt-2 font-mono-tabular text-[22px] xl:text-[26px] leading-tight font-semibold text-[#D7FF32] break-words">
                       {denomSymbol}
-                      {forecast.forecastEstimate.estimatedNetPosition}
+                      {formatAmount(forecast.forecastEstimate.estimatedNetPosition, 2)}
                     </div>
                   </div>
                 }
                 bottom={
                   <span className="text-[12px] text-[#F5F4EE]/65">
                     After {denomSymbol}
-                    {forecast.recordedObligationsInHorizon} recorded obligations
+                    {formatAmount(forecast.recordedObligationsInHorizon, 2)} recorded obligations
                   </span>
                 }
               />

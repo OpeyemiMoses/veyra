@@ -62,20 +62,20 @@ export function ProductShowcase() {
         {tab === 'overview' && (
           <div className="space-y-8">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              <div className="rounded-2xl border border-[#0A0B0A]/10 p-5 bg-[#F5F4EE]/55">
+              <div className="min-w-0 rounded-2xl border border-[#0A0B0A]/10 p-5 bg-[#F5F4EE]/55">
                 <div className="text-[12px] text-[#5C615B]">Verified Available Treasury</div>
-                <div className="mt-2 font-mono-tabular text-[26px] font-semibold tracking-[-0.03em] text-[#0A0B0A]">
+                <div className="mt-2 font-mono-tabular text-[21px] xl:text-[24px] font-semibold tracking-[-0.03em] text-[#0A0B0A] break-words leading-tight">
                   ₦4,820,000
                 </div>
                 <div className="mt-1.5 flex items-center gap-1.5 text-[12px] text-[#146C43] font-medium">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Verified on Celo · cNGN + USD₮
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Verified on Celo · cNGN + USD₮</span>
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-[#0A0B0A]/10 p-5">
+              <div className="min-w-0 rounded-2xl border border-[#0A0B0A]/10 p-5">
                 <div className="text-[12px] text-[#5C615B]">Unpaid Receivables</div>
-                <div className="mt-2 font-mono-tabular text-[26px] font-semibold tracking-[-0.03em] text-[#0A0B0A]">
+                <div className="mt-2 font-mono-tabular text-[21px] xl:text-[24px] font-semibold tracking-[-0.03em] text-[#0A0B0A] break-words leading-tight">
                   ₦2,140,000
                 </div>
                 <div className="mt-1.5 text-[12px] text-[#5C615B]">
@@ -83,20 +83,20 @@ export function ProductShowcase() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-[#0A0B0A]/10 p-5">
+              <div className="min-w-0 rounded-2xl border border-[#0A0B0A]/10 p-5">
                 <div className="text-[12px] text-[#5C615B]">Promised Inflows (Not Cash)</div>
-                <div className="mt-2 font-mono-tabular text-[26px] font-semibold tracking-[-0.03em] text-[#9A6700]">
+                <div className="mt-2 font-mono-tabular text-[21px] xl:text-[24px] font-semibold tracking-[-0.03em] text-[#9A6700] break-words leading-tight">
                   ₦620,000
                 </div>
                 <div className="mt-1.5 flex items-center gap-1.5 text-[12px] text-[#9A6700]">
-                  <Clock className="w-3.5 h-3.5" />
-                  2 commitments tracked separately
+                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                  <span>2 commitments tracked separately</span>
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-[#0A0B0A]/10 p-5">
+              <div className="min-w-0 rounded-2xl border border-[#0A0B0A]/10 p-5">
                 <div className="text-[12px] text-[#5C615B]">Upcoming Obligations (30d)</div>
-                <div className="mt-2 font-mono-tabular text-[26px] font-semibold tracking-[-0.03em] text-[#0A0B0A]">
+                <div className="mt-2 font-mono-tabular text-[21px] xl:text-[24px] font-semibold tracking-[-0.03em] text-[#0A0B0A] break-words leading-tight">
                   ₦1,450,000
                 </div>
                 <div className="mt-1.5 text-[12px] text-[#5C615B]">
@@ -246,16 +246,16 @@ export function ProductShowcase() {
                 </div>
               }
               bottom={
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="min-w-0">
                     <div className="text-[12px] text-[#5C615B]">Verified cNGN</div>
-                    <div className="font-mono-tabular text-[22px] font-semibold mt-0.5">
+                    <div className="font-mono-tabular text-[19px] sm:text-[21px] font-semibold mt-0.5 break-words">
                       2,640,000
                     </div>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-[12px] text-[#5C615B]">Verified USD₮</div>
-                    <div className="font-mono-tabular text-[22px] font-semibold mt-0.5">
+                    <div className="font-mono-tabular text-[19px] sm:text-[21px] font-semibold mt-0.5 break-words">
                       1,508.60
                     </div>
                   </div>
@@ -274,7 +274,7 @@ export function ProductShowcase() {
                     </span>
                     <RefreshCw className="w-4 h-4 text-[#D7FF32]" />
                   </div>
-                  <div className="font-mono-tabular text-[22px] font-semibold">
+                  <div className="font-mono-tabular text-[18px] sm:text-[21px] font-semibold break-words leading-snug">
                     1,000,000 cNGN → 691.92 USD₮
                   </div>
                   <p className="text-[13px] text-[#F5F4EE]/70 leading-relaxed">
@@ -318,12 +318,12 @@ export function ProductShowcase() {
               ].map((s, i) => (
                 <div
                   key={s.scenario}
-                  className={`rounded-2xl border p-5 ${
+                  className={`min-w-0 rounded-2xl border p-5 ${
                     i === 1 ? 'border-[#0A0B0A] bg-[#F5F4EE]/70' : 'border-[#0A0B0A]/12'
                   }`}
                 >
                   <div className="text-[12px] text-[#5C615B]">{s.scenario}</div>
-                  <div className="mt-2 font-mono-tabular text-[26px] font-semibold tracking-[-0.03em]">
+                  <div className="mt-2 font-mono-tabular text-[21px] xl:text-[24px] font-semibold tracking-[-0.03em] break-words leading-tight">
                     {s.net}
                   </div>
                   <div className="mt-2 text-[12.5px] leading-relaxed text-[#5C615B]">{s.note}</div>

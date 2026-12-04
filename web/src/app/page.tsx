@@ -65,7 +65,7 @@ export default function LandingPage() {
   }, [fxAmountUsdt]);
 
   return (
-    <div className="min-h-screen bg-[#F5F4EE] text-[#0A0B0A]">
+    <div className="min-h-screen w-full overflow-x-clip bg-[#F5F4EE] text-[#0A0B0A]">
       <Navbar
         mode="landing"
         onConnectHover={(hovering) => setMascotReaction(hovering ? 'flutter' : 'idle')}
@@ -172,40 +172,40 @@ export default function LandingPage() {
               className="grid lg:grid-cols-12 gap-6 items-stretch"
             >
               {/* Left 7 cols: Signature Perforated Treasury & Receivables Receipt */}
-              <div className="lg:col-span-7">
+              <div className="lg:col-span-7 min-w-0">
                 <ReceiptCard
                   className="h-full"
                   top={
                     <div className="space-y-6">
-                      <div className="flex items-center justify-between gap-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
                         <span className="text-[13.5px] font-medium text-[#5C615B]">
                           Business Liquidity Receipt · Demo Preview
                         </span>
-                        <span className="px-3 py-1 rounded-full bg-[#F0EFEA] font-mono-tabular text-[12px] font-medium text-[#0A0B0A]">
+                        <span className="px-3 py-1 rounded-full bg-[#F0EFEA] font-mono-tabular text-[12px] font-medium text-[#0A0B0A] shrink-0">
                           cNGN · USD₮
                         </span>
                       </div>
 
-                      <div className="grid sm:grid-cols-3 gap-6 pt-2">
-                        <div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 pt-2">
+                        <div className="min-w-0">
                           <div className="text-[12.5px] text-[#5C615B]">Verified Treasury</div>
-                          <div className="mt-1.5 font-mono-tabular text-[26px] font-semibold tracking-[-0.03em]">
+                          <div className="mt-1.5 font-mono-tabular text-[21px] xl:text-[24px] leading-tight font-semibold tracking-[-0.03em] break-words">
                             ₦4,820,000
                           </div>
                           <div className="mt-1 text-[12px] text-[#146C43] font-medium">
                             Settled on-chain
                           </div>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <div className="text-[12.5px] text-[#5C615B]">Unpaid Receivables</div>
-                          <div className="mt-1.5 font-mono-tabular text-[26px] font-semibold tracking-[-0.03em]">
+                          <div className="mt-1.5 font-mono-tabular text-[21px] xl:text-[24px] leading-tight font-semibold tracking-[-0.03em] break-words">
                             ₦2,140,000
                           </div>
                           <div className="mt-1 text-[12px] text-[#5C615B]">Tracked separately</div>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <div className="text-[12.5px] text-[#5C615B]">Promised Inflows</div>
-                          <div className="mt-1.5 font-mono-tabular text-[26px] font-semibold tracking-[-0.03em] text-[#9A6700]">
+                          <div className="mt-1.5 font-mono-tabular text-[21px] xl:text-[24px] leading-tight font-semibold tracking-[-0.03em] text-[#9A6700] break-words">
                             ₦620,000
                           </div>
                           <div className="mt-1 text-[12px] text-[#9A6700]">Not counted as cash</div>
@@ -215,7 +215,7 @@ export default function LandingPage() {
                   }
                   bottom={
                     <div className="flex flex-wrap items-center justify-between gap-4">
-                      <div className="flex items-center gap-8">
+                      <div className="flex flex-wrap items-center gap-6">
                         <div>
                           <div className="text-[12px] text-[#5C615B]">Treasury Custody</div>
                           <div className="mt-0.5 text-[14.5px] font-semibold text-[#0A0B0A]">
@@ -243,7 +243,7 @@ export default function LandingPage() {
               </div>
 
               {/* Right 5 cols: Perforated Dark WhatsApp Operator Card */}
-              <div className="lg:col-span-5">
+              <div className="lg:col-span-5 min-w-0">
                 <ReceiptCard
                   variant="dark"
                   className="h-full"
@@ -544,16 +544,16 @@ export default function LandingPage() {
                     </div>
                   }
                   bottom={
-                    <div className="grid grid-cols-3 gap-4 text-[13px]">
-                      <div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-[13px]">
+                      <div className="min-w-0">
                         <div className="text-[#5C615B] text-[12px]">Debtor</div>
-                        <div className="mt-0.5 font-semibold">Delta Distributors</div>
+                        <div className="mt-0.5 font-semibold truncate">Delta Distributors</div>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-[#5C615B] text-[12px]">Amount</div>
-                        <div className="mt-0.5 font-mono-tabular font-semibold">₦420,000.00</div>
+                        <div className="mt-0.5 font-mono-tabular font-semibold break-words">₦420,000.00</div>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-[#5C615B] text-[12px]">Draft Status</div>
                         <div className="mt-0.5 font-medium text-[#9A6700]">Awaiting due date</div>
                       </div>
@@ -820,7 +820,7 @@ export default function LandingPage() {
                         <div className="text-[12px] text-[#F5F4EE]/55">
                           Live indicative output (cNGN)
                         </div>
-                        <div className="mt-1 font-mono-tabular text-[30px] font-semibold text-[#D7FF32]">
+                        <div className="mt-1 font-mono-tabular text-[24px] sm:text-[30px] leading-tight font-semibold text-[#D7FF32] break-words">
                           {liveQuote
                             ? `${(Number(liveQuote.buyAmount) / 1e6).toLocaleString(undefined, {
                                 minimumFractionDigits: 2,
@@ -832,16 +832,16 @@ export default function LandingPage() {
                     </div>
                   }
                   bottom={
-                    <div className="flex items-center justify-between gap-4 text-[13px]">
-                      <div>
+                    <div className="grid grid-cols-3 gap-3 text-[13px]">
+                      <div className="min-w-0">
                         <div className="text-[12px] text-[#F5F4EE]/55">Venue fee</div>
-                        <div className="mt-0.5 font-mono-tabular font-semibold">
+                        <div className="mt-0.5 font-mono-tabular font-semibold truncate">
                           {liveQuote ? `${(Number(liveQuote.feeAmount) / 1e6).toFixed(4)} USD₮` : '0.02%'}
                         </div>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-[12px] text-[#F5F4EE]/55">Available depth</div>
-                        <div className="mt-0.5 font-mono-tabular font-semibold">
+                        <div className="mt-0.5 font-mono-tabular font-semibold truncate">
                           {liveQuote
                             ? `${(Number(liveQuote.availableSellAmount) / 1e6).toLocaleString(
                                 undefined,
@@ -850,7 +850,7 @@ export default function LandingPage() {
                             : 'Live Celo'}
                         </div>
                       </div>
-                      <div className="text-right">
+                      <div className="text-right min-w-0">
                         <div className="text-[12px] text-[#F5F4EE]/55">Quote expiry</div>
                         <div className="mt-0.5 font-mono-tabular font-semibold text-[#D7FF32]">
                           ~60s firm

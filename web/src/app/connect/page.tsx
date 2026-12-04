@@ -140,13 +140,13 @@ function ConnectFlowInner() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F4EE] text-[#0A0B0A]">
+    <div className="min-h-screen w-full overflow-x-clip bg-[#F5F4EE] text-[#0A0B0A]">
       <Navbar mode="onboarding" />
 
-      <main className="pt-28 md:pt-36 pb-20 px-6 md:px-10 max-w-[1180px] mx-auto">
-        <div className="grid lg:grid-cols-12 gap-12 items-start">
+      <main className="pt-28 md:pt-36 pb-20 px-4 sm:px-6 md:px-10 max-w-[1180px] w-full mx-auto">
+        <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-start">
           {/* Left editorial authority column */}
-          <div className="lg:col-span-5 space-y-8">
+          <div className="lg:col-span-5 min-w-0 space-y-8">
             <div>
               <div className="font-mono-tabular text-[11.5px] uppercase tracking-[0.14em] text-[#5C615B] mb-3">
                 Owner Onboarding
@@ -221,7 +221,7 @@ function ConnectFlowInner() {
           </div>
 
           {/* Right interactive perforated ReceiptCard */}
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-7 min-w-0">
             {step === 'auth' && (
               <form onSubmit={handleAuthSubmit}>
                 <ReceiptCard
