@@ -460,12 +460,13 @@ export async function executeTreasuryConversion(params: {
 
   let execResult;
   try {
-    // Execute atomically via Altana session key (can pay gas in USDT or CELO automatically!)
+    // Execute atomically via Altana session key — prefer native CELO for relay gas so 100% of sellToken can swap cleanly
     execResult = await executeWithAltanaSession({
       walletAddress,
       serializedSession: activeSession.serializedSession,
       encryptedPrivateKey: activeSession.encryptedPrivateKey,
       calls,
+      feeToken: ['0x0000000000000000000000000000000000000000', sellToken.contractAddress],
     });
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
