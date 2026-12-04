@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -12,10 +12,8 @@ import {
   ExternalLink,
   FileSpreadsheet,
   KeyRound,
-  MessageSquare,
   Plus,
   RefreshCw,
-  Send,
   ShieldCheck,
   Wallet,
 } from 'lucide-react';
@@ -140,12 +138,16 @@ function formatAmount(raw: string | undefined | null, decimals = 2): string {
   });
 }
 
-export default function DashboardPage() {
+function DashboardContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const initialTab = searchParams.get('tab') || 'overview';
+
   const [bootLoading, setBootLoading] = useState(true);
   const [businesses, setBusinesses] = useState<BusinessRow[]>([]);
   const [activeBusinessId, setActiveBusinessId] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<string>('overview');
+  const [activeTab, setActiveTab] = useState<string>(initialTab);
+  const [fabHover, setFabHover] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   // Scoped workspace state
@@ -157,11 +159,6 @@ export default function DashboardPage() {
   const [permissions, setPermissions] = useState<PermissionRow[]>([]);
   const [horizon, setHorizon] = useState<'today' | '7d' | '30d' | '90d'>('30d');
   const [scenario, setScenario] = useState<'conservative' | 'expected' | 'optimistic'>('expected');
-
-  // Agent chat state
-  const [chatInput, setChatInput] = useState('');
-  const [chatBusy, setChatBusy] = useState(false);
-  const [chatLog, setChatLog] = useState<Array<{ role: 'owner' | 'veyra'; text: string }>>([]);
 
   // Receivable creation + CSV preview
   const [showAddRecv, setShowAddRecv] = useState(false);
@@ -262,7 +259,6 @@ export default function DashboardPage() {
 
   async function handleSwitchBusiness(nextId: string) {
     setActiveBusinessId(nextId);
-    setChatLog([]);
     await apiRequest(`/api/v1/businesses/${nextId}/switch`, { method: 'POST' }).catch(() => {});
     await loadWorkspaceData(nextId);
   }
@@ -284,33 +280,6 @@ export default function DashboardPage() {
       });
     } catch (err) {
       setNotice({ kind: 'err', text: err instanceof Error ? err.message : 'Pause toggle failed' });
-    }
-  }
-
-  async function handleSendAgentChat(e: React.FormEvent) {
-    e.preventDefault();
-    if (!chatInput.trim() || !activeBusinessId) return;
-    const text = chatInput.trim();
-    setChatInput('');
-    setChatLog((prev) => [...prev, { role: 'owner', text }]);
-    setChatBusy(true);
-    try {
-      const res = await apiRequest<{ reply: string }>(
-        `/api/v1/businesses/${activeBusinessId}/agent/chat`,
-        {
-          method: 'POST',
-          body: { message: text },
-        },
-      );
-      setChatLog((prev) => [...prev, { role: 'veyra', text: res.reply }]);
-      await loadWorkspaceData(activeBusinessId);
-    } catch (err) {
-      setChatLog((prev) => [
-        ...prev,
-        { role: 'veyra', text: `Error: ${err instanceof Error ? err.message : 'Request failed'}` },
-      ]);
-    } finally {
-      setChatBusy(false);
     }
   }
 
@@ -773,165 +742,91 @@ export default function DashboardPage() {
               />
             </div>
 
-            {/* Priority Queue Receipt + Dark Operator Chat Receipt */}
-            <div className="grid lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-6 min-w-0">
-                <ReceiptCard
-                  top={
+            {/* Full-Width Collection Priorities Receipt */}
+            <ReceiptCard
+              top={
+                <div>
+                  <div className="flex items-center justify-between gap-4 mb-4">
                     <div>
-                      <div className="flex items-center justify-between mb-4">
-                        <div>
-                          <h2 className="text-[17px] font-semibold tracking-[-0.02em]">
-                            Collection Priorities
-                          </h2>
-                          <p className="text-[12.5px] text-[#5C615B]">
-                            Explainable ranking · owner overridable
-                          </p>
-                        </div>
-                        <span className="px-3 py-1 rounded-full bg-[#F0EFEA] font-mono-tabular text-[11.5px] font-medium">
-                          {priorities.length} open
-                        </span>
-                      </div>
+                      <h2 className="text-[18px] font-semibold tracking-[-0.02em]">
+                        Collection Priorities
+                      </h2>
+                      <p className="text-[13px] text-[#5C615B]">
+                        Explainable ranking · owner overridable
+                      </p>
+                    </div>
+                    <span className="px-3 py-1 rounded-full bg-[#F0EFEA] font-mono-tabular text-[11.5px] font-medium shrink-0">
+                      {priorities.length} open
+                    </span>
+                  </div>
 
-                      {priorities.length === 0 ? (
-                        <div className="py-8 text-center space-y-3">
-                          <VeyraMascot reaction="idle" size={76} className="mx-auto" />
-                          <div className="text-[14.5px] font-medium">
-                            No outstanding receivables yet
-                          </div>
-                          <p className="text-[13px] text-[#5C615B] max-w-xs mx-auto">
-                            Message Veyra on the right or tap “Add receivable” to record your first
-                            invoice.
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="divide-y divide-[#0A0B0A]/8">
-                          {priorities.slice(0, 5).map((p) => (
-                            <div
-                              key={p.receivableId}
-                              className="py-3.5 flex items-start justify-between gap-4"
-                            >
-                              <div className="min-w-0">
-                                <div className="font-medium text-[14.5px]">{p.debtorName}</div>
-                                <div className="text-[12.5px] text-[#5C615B] mt-0.5">
-                                  {p.explainableFactors[0]}
-                                </div>
-                                <div className="mt-2.5 flex items-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleGenerateLink(p.receivableId)}
-                                    className="text-[12px] font-medium px-3 py-1 rounded-full border border-[#0A0B0A]/16 hover:bg-[#0A0B0A] hover:text-[#F5F4EE] transition-colors"
-                                  >
-                                    Pay link
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleSendWhatsAppReminder(p.receivableId)}
-                                    className="text-[12px] font-medium px-3 py-1 rounded-full border border-[#0A0B0A]/16 hover:bg-[#D7FF32] transition-colors"
-                                  >
-                                    WhatsApp
-                                  </button>
-                                </div>
-                              </div>
-                              <div className="text-right shrink-0">
-                                <div className="font-mono-tabular font-semibold text-[15px]">
-                                  {p.denomination} {p.outstandingFormatted}
-                                </div>
-                                <div className="text-[11.5px] capitalize text-[#5C615B] mt-0.5">
-                                  {p.priorityTier} priority
-                                </div>
-                              </div>
+                  {priorities.length === 0 ? (
+                    <div className="py-10 text-center space-y-3">
+                      <VeyraMascot reaction="idle" size={84} className="mx-auto" />
+                      <div className="text-[15px] font-medium">
+                        No outstanding receivables yet
+                      </div>
+                      <p className="text-[13.5px] text-[#5C615B] max-w-sm mx-auto">
+                        Tap the hummingbird chat button below or click “Add receivable” to record
+                        your first invoice.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#0A0B0A]/8">
+                      {priorities.slice(0, 8).map((p) => (
+                        <div
+                          key={p.receivableId}
+                          className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-medium text-[15px]">{p.debtorName}</div>
+                            <div className="text-[13px] text-[#5C615B] mt-0.5">
+                              {p.explainableFactors[0]}
                             </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  }
-                  bottom={
-                    <div className="flex items-center justify-between text-[13px]">
-                      <span className="text-[#5C615B]">Updated live from workspace ledger</span>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('receivables')}
-                        className="font-medium text-[#0A0B0A] hover:underline"
-                      >
-                        Manage receivables →
-                      </button>
-                    </div>
-                  }
-                />
-              </div>
-
-              {/* Dark Perforated Veyra Operator Chat Receipt */}
-              <div className="lg:col-span-6 min-w-0">
-                <ReceiptCard
-                  variant="dark"
-                  top={
-                    <div className="flex flex-col min-h-[290px]">
-                      <div className="flex items-center justify-between pb-4 border-b border-[#F5F4EE]/10">
-                        <div className="flex items-center gap-2">
-                          <MessageSquare className="w-4 h-4 text-[#D7FF32]" />
-                          <span className="text-[15px] font-semibold">Veyra Operator</span>
-                        </div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#D7FF32] text-[#0A0B0A] text-[11px] font-semibold">
-                          Online
-                        </span>
-                      </div>
-
-                      <div className="flex-1 py-4 space-y-3 overflow-y-auto max-h-[300px]">
-                        {chatLog.length === 0 ? (
-                          <div className="text-[13.5px] text-[#F5F4EE]/72 space-y-3 py-2">
-                            <p>Ask Veyra anything about {activeBiz.name}:</p>
-                            <div className="space-y-2 text-[12.5px] text-[#D7FF32]/90">
-                              <div>“What is our live treasury balance?”</div>
-                              <div>“Convert 1.50 USDT to naira”</div>
-                              <div>“Who owes us money right now?”</div>
+                            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleGenerateLink(p.receivableId)}
+                                className="text-[12px] font-medium px-3.5 py-1 rounded-full border border-[#0A0B0A]/16 hover:bg-[#0A0B0A] hover:text-[#F5F4EE] transition-colors"
+                              >
+                                Pay link
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSendWhatsAppReminder(p.receivableId)}
+                                className="text-[12px] font-medium px-3.5 py-1 rounded-full border border-[#0A0B0A]/16 hover:bg-[#D7FF32] transition-colors"
+                              >
+                                WhatsApp
+                              </button>
                             </div>
                           </div>
-                        ) : (
-                          chatLog.map((m, i) => (
-                            <div
-                              key={i}
-                              className={`rounded-2xl px-4 py-3 text-[13.5px] leading-relaxed whitespace-pre-wrap break-words ${
-                                m.role === 'owner'
-                                  ? 'bg-[#222622] text-[#F5F4EE] border border-[#F5F4EE]/12 ml-8'
-                                  : 'bg-[#F5F4EE] text-[#0A0B0A] mr-6'
-                              }`}
-                            >
-                              {m.role === 'veyra' && (
-                                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#146C43] mb-1">
-                                  Veyra
-                                </div>
-                              )}
-                              {m.text.replace(/\*\*/g, '')}
+                          <div className="sm:text-right shrink-0">
+                            <div className="font-mono-tabular font-semibold text-[16px]">
+                              {p.denomination} {p.outstandingFormatted}
                             </div>
-                          ))
-                        )}
-                      </div>
+                            <div className="text-[12px] capitalize text-[#5C615B] mt-0.5">
+                              {p.priorityTier} priority
+                            </div>
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                  }
-                  bottom={
-                    <form onSubmit={handleSendAgentChat} className="flex items-center gap-2 min-w-0">
-                      <input
-                        type="text"
-                        value={chatInput}
-                        onChange={(e) => setChatInput(e.target.value)}
-                        placeholder="Instruct Veyra in plain language..."
-                        className="min-w-0 flex-1 rounded-full bg-[#111311] border border-[#F5F4EE]/16 focus:border-[#D7FF32] focus:outline-none px-4 py-2.5 text-[13.5px] text-[#F5F4EE]"
-                      />
-                      <button
-                        type="submit"
-                        disabled={chatBusy}
-                        className="shrink-0 rounded-full bg-[#D7FF32] text-[#0A0B0A] px-4 sm:px-5 py-2.5 text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        {chatBusy ? '...' : 'Send'}
-                      </button>
-                    </form>
-                  }
-                />
-              </div>
-            </div>
+                  )}
+                </div>
+              }
+              bottom={
+                <div className="flex flex-wrap items-center justify-between gap-3 text-[13px]">
+                  <span className="text-[#5C615B]">Updated live from workspace ledger</span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('receivables')}
+                    className="font-medium text-[#0A0B0A] hover:underline"
+                  >
+                    Manage receivables →
+                  </button>
+                </div>
+              }
+            />
           </div>
         )}
 
@@ -1529,6 +1424,30 @@ export default function DashboardPage() {
           </div>
         )}
       </main>
+
+      {/* Sticky Hummingbird Chat FAB */}
+      <Link
+        href="/dashboard/chat"
+        aria-label="Open Veyra Chat"
+        title="Chat with Veyra"
+        onMouseEnter={() => setFabHover(true)}
+        onMouseLeave={() => setFabHover(false)}
+        className="fixed bottom-6 right-6 z-40 group flex items-center justify-center w-16 h-16 rounded-full bg-white border-2 border-[#0A0B0A] shadow-[0_18px_42px_-12px_rgba(10,11,10,0.38)] hover:scale-105 hover:border-[#0A0B0A] hover:bg-[#F5F4EE] transition-all duration-300"
+      >
+        <VeyraMascot reaction={fabHover ? 'flutter' : 'idle'} size={50} />
+        <span
+          aria-hidden="true"
+          className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#D7FF32] border-2 border-[#0A0B0A]"
+        />
+      </Link>
     </div>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#F5F4EE]" />}>
+      <DashboardContent />
+    </Suspense>
   );
 }
