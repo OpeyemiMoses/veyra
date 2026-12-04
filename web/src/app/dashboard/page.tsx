@@ -215,6 +215,8 @@ function DashboardContent() {
   const [polAllowInstalments, setPolAllowInstalments] = useState(true);
   const [polAutoConvert, setPolAutoConvert] = useState(false);
   const [polSaving, setPolSaving] = useState(false);
+  const [ownerPhone, setOwnerPhone] = useState('');
+  const [ownerPhoneSaving, setOwnerPhoneSaving] = useState(false);
 
   // Receivable creation + CSV preview
   const [showAddRecv, setShowAddRecv] = useState(false);
@@ -331,8 +333,16 @@ function DashboardContent() {
       return;
     }
 
-    apiRequest<{ businesses: BusinessRow[] }>('/api/v1/businesses')
-      .then(async (res) => {
+    Promise.all([
+      apiRequest<{ businesses: BusinessRow[] }>('/api/v1/businesses'),
+      apiRequest<{ user?: { whatsappPhone?: string | null } }>('/api/v1/auth/me').catch(() => ({
+        user: undefined,
+      })),
+    ])
+      .then(async ([res, meRes]) => {
+        if (meRes.user?.whatsappPhone) {
+          setOwnerPhone(meRes.user.whatsappPhone);
+        }
         if (res.businesses.length === 0) {
           router.replace('/connect?newBusiness=1');
           return;
@@ -353,6 +363,33 @@ function DashboardContent() {
     setActiveBusinessId(nextId);
     await apiRequest(`/api/v1/businesses/${nextId}/switch`, { method: 'POST' }).catch(() => {});
     await loadWorkspaceData(nextId);
+  }
+
+  async function handleSaveOwnerPhone(e: React.FormEvent) {
+    e.preventDefault();
+    if (!ownerPhone.trim()) return;
+    setOwnerPhoneSaving(true);
+    try {
+      const res = await apiRequest<{ user: { whatsappPhone: string | null } }>(
+        '/api/v1/auth/whatsapp-phone',
+        {
+          method: 'POST',
+          body: { whatsappPhone: ownerPhone.trim() },
+        },
+      );
+      if (res.user?.whatsappPhone) setOwnerPhone(res.user.whatsappPhone);
+      setNotice({
+        kind: 'ok',
+        text: 'Owner WhatsApp number saved. Messages from this number route straight to your Veyra agent.',
+      });
+    } catch (err) {
+      setNotice({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Could not update WhatsApp number',
+      });
+    } finally {
+      setOwnerPhoneSaving(false);
+    }
   }
 
   async function handleTogglePause() {
@@ -1970,6 +2007,45 @@ function DashboardContent() {
               }
             />
 
+            {/* Owner WhatsApp Number */}
+            <form onSubmit={handleSaveOwnerPhone}>
+              <ReceiptCard
+                top={
+                  <div className="space-y-3">
+                    <div>
+                      <h2 className="text-[16px] font-semibold">Owner WhatsApp Number</h2>
+                      <p className="text-[12.5px] text-[#5C615B]">
+                        Messages sent from this WhatsApp number control your active business
+                        workspace directly, while debtor numbers route to your Collections feed.
+                      </p>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-3">
+                      <input
+                        type="tel"
+                        value={ownerPhone}
+                        onChange={(e) => setOwnerPhone(e.target.value)}
+                        placeholder="e.g. 2348012345678 or 08012345678"
+                        className="flex-1 min-w-0 rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2.5 text-[13.5px] font-mono-tabular"
+                      />
+                      <button
+                        type="submit"
+                        disabled={ownerPhoneSaving || !ownerPhone.trim()}
+                        className="rounded-full bg-[#0A0B0A] text-[#D7FF32] px-5 py-2.5 text-[13px] font-semibold disabled:opacity-50 shrink-0"
+                      >
+                        {ownerPhoneSaving ? 'Saving...' : 'Save Owner Number'}
+                      </button>
+                    </div>
+                  </div>
+                }
+                bottom={
+                  <span className="text-[12px] text-[#5C615B]">
+                    Stored in normalized international format (E.164 digits) for reliable WhatsApp
+                    owner routing.
+                  </span>
+                }
+              />
+            </form>
+
             {/* Editable Collection & Treasury Policy Guardrails */}
             <form onSubmit={handleSavePolicies}>
               <ReceiptCard
@@ -2086,17 +2162,22 @@ function DashboardContent() {
                   <div className="space-y-3">
                     <div className="flex items-center gap-2 font-semibold text-[16px]">
                       <ShieldCheck className="w-4 h-4 text-[#146C43]" />
-                      Verified Agent Identity (#10237)
+                      Verified Operator Identity (#10237)
                     </div>
                     <p className="text-[13.5px] text-[#5C615B] leading-relaxed">
-                      Veyra carries a live on-chain identity on Celo Mainnet. Identity proves agent
-                      provenance and never grants spending authority over your business treasury.
+                      Every workspace operates under Veyra&apos;s canonical on-chain Celo operator
+                      identity (ERC-8004 #10237) with automatic ERC-8021 attribution
+                      (<span className="font-mono-tabular text-[#0A0B0A]">celo_c871b50d856a</span>),
+                      while keeping your own isolated Altana smart wallet. Identity proves
+                      provenance and never grants spending authority without your scoped session.
                     </p>
                   </div>
                 }
                 bottom={
-                  <div className="flex items-center justify-between text-[13px]">
-                    <span className="font-mono-tabular text-[#5C615B]">ERC-8004 · #10237</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                    <span className="font-mono-tabular text-[#5C615B]">
+                      ERC-8004 #10237 · ERC-8021 celo_c871b50d856a
+                    </span>
                     <a
                       href="https://celoscan.io/tx/0x8a230f3b8afe9351e561e1005bae439857df95618da6e4c1f4d4e3a2b3b266a1"
                       target="_blank"

@@ -52,18 +52,14 @@ export function getAltanaAppCodes(): string[] {
 
 export function getAltanaClient(): Client {
   if (!cachedClient) {
-    const env = getEnv();
     const network = getAltanaNetwork();
     cachedClient = createClient({
       chains: [network],
       defaultChainId: network.chainId,
       appCode: getAltanaAppCodes(),
-      agentIdentity: {
-        name: 'Veyra',
-        description:
-          'AI-powered business revenue recovery and treasury operator on Celo with owner-scoped Altana sessions and Textile FX v2 settlement.',
-        endpoint: env.APP_BASE_URL,
-      },
+      // Customer business wallets all operate under Veyra's canonical ERC-8004 Operator Identity (#10237)
+      // instead of minting separate duplicate NFTs per customer wallet.
+      agentIdentity: false,
     });
   }
   return cachedClient;

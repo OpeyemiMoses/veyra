@@ -236,7 +236,7 @@ flowchart LR
 
 ### Architectural Highlights
 - **Frontend (`web/`):** Next.js 15 App Router, React 19, Tailwind CSS, `viem` for ABI encoding and browser wallet interaction, and pure-TS ERC-8021 suffix encoding (`web/src/lib/erc8021.ts`).
-- **Backend (`src/`):** TypeScript + Hono REST API with Zod request validation, PBKDF2-SHA512 password hashing, HMAC-signed bearer sessions, AES-256-GCM encryption for session key material at rest, and deterministic BigInt arithmetic (`src/lib/money.ts`).
+- **Backend (`src/`):** TypeScript + Hono REST API with Zod request validation, salted `scrypt` password hashing, opaque SHA-256-indexed bearer sessions, AES-256-GCM encryption for session key material at rest, and deterministic BigInt arithmetic (`src/lib/money.ts`).
 - **Database (`src/db/migrations/001_init.sql`):** 28 tenant-isolated PostgreSQL tables including `businesses`, `business_wallets`, `agent_identities`, `business_agent_instances`, `agent_permissions`, `business_policies`, `debtors`, `receivables`, `payment_arrangements`, `payment_requests`, `payments`, `ledger_entries`, `conversions`, `messages`, `debtor_responses`, `agent_conversations`, `obligations`, `approvals`, `audit_events`, and `webhook_events`.
 - **Replay & Drift Guarantees:** `payments` enforces `UNIQUE (chain_id, tx_hash, log_index)`; `ledger_entries` is strictly append-only with unique `idempotency_key`; live treasury reads compare on-chain `balanceOf` against internal ledger balances to report exact reconciliation drift.
 
@@ -361,7 +361,8 @@ Veyra runs in production on **Railway** across three managed services:
 
 ## 13. Security and Trust
 
-- **Authentication & Sessions:** PBKDF2-SHA512 salted password hashes and HMAC-verified session tokens (`src/middleware/auth.middleware.ts`).
+- **Authentication & Sessions:** Salted `scrypt` password hashes with timing-safe verification and SHA-256-indexed opaque bearer sessions (`src/lib/crypto.ts`, `src/middleware/auth.middleware.ts`).
+- **Canonical Operator Identity (`ERC-8004 #10237`):** Every business workspace automatically binds via `business_agent_instances` to Veyra's canonical on-chain operator identity `#10237` (customer Altana clients set `agentIdentity: false` so duplicate NFTs are never minted) while keeping isolated `1 Business = 1 Wallet` non-custodial custody and automatic `celo_c871b50d856a` ERC-8021 tagging on all transactions.
 - **Strict Tenant Isolation:** Every database query and API handler validates membership in `business_members` and filters strictly by `business_id` (verified by cross-tenant isolation tests in `tests/integration.live.test.ts`).
 - **Non-Custodial Key Architecture:** The server never stores owner admin private keys. Generated Altana session private keys are encrypted at rest with **AES-256-GCM** (`src/lib/crypto.ts`) and can only act within on-chain contract allowlists, spend caps, and expiry windows.
 - **Fail-Closed Execution:** Before any treasury conversion executes, Veyra queries Celo Mainnet via `accountHasKey` + `getKey` to verify the session is still live and unrevoked. Revoked or expired keys fail closed with `403 POLICY_BLOCKED`.
@@ -392,16 +393,16 @@ Verified against the live production stack with **zero mocks**:
 
 ### Completed
 - Multi-business owner auth, workspace isolation, and dedicated counterfactual Altana smart wallets (`1 Business = 1 Wallet`).
-- Celo Mainnet ERC-8004 Agent Identity registration (`#10237`) and automatic ERC-8021 attribution (`celo_c871b50d856a`) across backend & checkout.
+- Celo Mainnet ERC-8004 Agent Identity registration (`#10237`) automatically bound to every created business workspace (`business_agent_instances`), plus automatic ERC-8021 attribution (`celo_c871b50d856a`) across backend Altana executions & frontend checkout.
+- Multi-owner E.164 phone normalization, Settings owner WhatsApp number editor, and outbound-recency-aware debtor reply routing.
 - Fixed-amount Celo checkout (`/pay/[reference]`) with live `cNGN | USD₮` currency switcher, auto-polling confirmation, and replay-proof on-chain verification.
 - Scoped Altana session grant, live bi-directional Textile FX v2 swaps (`USD₮ ↔ cNGN`), and 1-tx on-chain revocation with fail-closed proof.
 - Full two-way Meta WhatsApp Cloud API collections, autonomous sweep, Owner Approvals queue with outbound decision replies, persistent `/dashboard/chat`, cash-flow Outlook, obligations, and affordability checks.
 
 ### In Progress
-- Automatic ERC-8004 operator identity (`#10237`) binding in `business_agent_instances` for every newly onboarded business workspace and multi-tenant WhatsApp production readiness.
+- Live Meta Business Verification and WhatsApp Utility Template approval for unrestricted public production messaging beyond Meta's 5-recipient sandbox.
 
 ### Planned
-- Live Meta Business Verification + approved WhatsApp Utility Templates for unrestricted cold outbound debtor messaging beyond Meta's 5-recipient test sandbox.
 - Scheduled background collection sweeps and automated due-date reminder crons.
 - Optional Textile FX Partner API Key integration for zero-prompt automated post-collection conversion.
 - Additional regional Celo stablecoin corridors beyond `cNGN ↔ USD₮`.
@@ -460,9 +461,16 @@ veyra/
 └── web/                       # Next.js 15 frontend (App Router, Tailwind, ERC-8021 checkout)
 ```
 
-### Guidelines
+### Guidelines & Community Standards
+Please review our community and security documents before contributing:
+- [Contributing Guidelines](CONTRIBUTING.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Security Policy](SECURITY.md)
+- [Bug Report Template](.github/ISSUE_TEMPLATE/bug_report.md) · [Feature Request Template](.github/ISSUE_TEMPLATE/feature_request.md) · [Pull Request Template](.github/PULL_REQUEST_TEMPLATE.md)
+
+Quick checklist:
 1. Branch from `main` using descriptive names (`feat/...`, `fix/...`).
-2. Maintain strict zero-mocks discipline and BigInt-only money math.
+2. Maintain strict zero-mocks discipline and BigInt-only money math (`src/lib/money.ts`).
 3. Verify `npm run build`, `cd web && npm run build`, and `npm test` before opening a pull request.
 4. Never commit `.env`, `.env.local`, private keys, or credentials.
 
@@ -470,7 +478,7 @@ veyra/
 
 ## 19. License
 
-No `LICENSE` file is currently committed to this repository. All rights remain with the repository author unless an open-source license (such as MIT) is explicitly added.
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for full details. Copyright (c) 2026 Opeyemi Moses (Veyra).
 
 ---
 

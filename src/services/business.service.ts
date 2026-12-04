@@ -1,8 +1,51 @@
 import { query, withTransaction } from '../db/pool.js';
+import type { PoolClient } from 'pg';
+import { getEnv } from '../config/env.js';
 import type { SupportedDenomination } from '../config/assets.js';
 import { NotFoundError } from '../lib/errors.js';
 import { recordAuditEvent } from './audit.service.js';
 import { DEFAULT_POLICIES } from './policy.service.js';
+
+const CANONICAL_OPERATOR_WALLET = '0x5AFFDeC852B5015d0714601c1aa71E35917cc844';
+const CANONICAL_REGISTRATION_TX =
+  '0x8a230f3b8afe9351e561e1005bae439857df95618da6e4c1f4d4e3a2b3b266a1';
+
+/**
+ * Ensures Veyra's canonical on-chain ERC-8004 Operator Identity (#10237) is persisted in
+ * `agent_identities` so every newly onboarded business workspace binds to the same verified operator.
+ */
+export async function ensureCanonicalOperatorIdentityId(client?: PoolClient): Promise<string | null> {
+  const env = getEnv();
+  const agentId = (env.ERC8004_AGENT_ID || '10237').trim();
+  const run = client ? client.query.bind(client) : query;
+  const existing = await run<{ id: string }>(
+    `SELECT id FROM agent_identities
+     WHERE chain_id = $1 AND LOWER(registry_address) = LOWER($2) AND erc8004_identifier = $3
+     LIMIT 1`,
+    [env.CELO_CHAIN_ID, env.ERC8004_REGISTRY_ADDRESS, agentId],
+  );
+  if (existing.rows[0]?.id) return existing.rows[0].id;
+
+  const inserted = await run<{ id: string }>(
+    `INSERT INTO agent_identities (
+      agent_type, erc8004_identifier, registry_address, chain_id,
+      owner_wallet_address, agent_uri, registration_tx_hash, status
+    )
+    VALUES ('veyra_operator', $1, $2, $3, $4, $5, $6, 'active')
+    ON CONFLICT (chain_id, registry_address, erc8004_identifier)
+    DO UPDATE SET status = 'active'
+    RETURNING id`,
+    [
+      agentId,
+      env.ERC8004_REGISTRY_ADDRESS,
+      env.CELO_CHAIN_ID,
+      CANONICAL_OPERATOR_WALLET,
+      env.ERC8004_AGENT_URI || `${env.APP_BASE_URL}/api/v1/health`,
+      CANONICAL_REGISTRATION_TX,
+    ],
+  );
+  return inserted.rows[0]?.id ?? null;
+}
 
 export async function createBusiness(params: {
   ownerUserId: string;
@@ -38,11 +81,12 @@ export async function createBusiness(params: {
       [business.id, params.ownerUserId],
     );
 
-    // Seed isolated per-business agent instance
+    // Seed isolated per-business agent instance bound to Veyra's canonical ERC-8004 Operator (#10237)
+    const canonicalIdentityId = await ensureCanonicalOperatorIdentityId(client);
     await client.query(
-      `INSERT INTO business_agent_instances (business_id, status)
-       VALUES ($1, 'active')`,
-      [business.id],
+      `INSERT INTO business_agent_instances (business_id, agent_identity_id, status)
+       VALUES ($1, $2, 'active')`,
+      [business.id, canonicalIdentityId],
     );
 
     // Seed default deterministic policies (version 1) for this business

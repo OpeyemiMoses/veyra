@@ -3,7 +3,7 @@ import type { SupportedDenomination, SupportedTokenSymbol } from '../config/asse
 import { llmProvider } from '../integrations/llm/groq.js';
 import type { LlmMessage, LlmToolDefinition } from '../integrations/llm/provider.js';
 import { whatsAppClient, type WhatsAppInboundMessage } from '../integrations/whatsapp/client.js';
-import { sha256Hex } from '../lib/crypto.js';
+import { normalizePhoneNumber, sha256Hex } from '../lib/crypto.js';
 import { listAuditEvents } from './audit.service.js';
 import { findOwnerByWhatsAppPhone } from './auth.service.js';
 import { getBusinessById, setBusinessAgentPaused } from './business.service.js';
@@ -653,8 +653,10 @@ export async function processInboundWhatsAppWebhookMessage(
     return { deduplicated: true, routedTo: 'unrecognized', replySent: false };
   }
 
+  const normalizedFrom = normalizePhoneNumber(msg.fromPhone);
+
   // 1. Check if sender is a registered Business Owner
-  const owner = await findOwnerByWhatsAppPhone(msg.fromPhone);
+  const owner = await findOwnerByWhatsAppPhone(normalizedFrom);
   if (owner) {
     let businessId = owner.activeBusinessId;
     if (!businessId) {
@@ -677,7 +679,7 @@ export async function processInboundWhatsAppWebhookMessage(
       : `Hello ${owner.displayName}, you do not have a business workspace yet. Create one in Veyra first, then message me here anytime.`;
 
     try {
-      await whatsAppClient.sendTextMessage({ toPhone: msg.fromPhone, text: replyText });
+      await whatsAppClient.sendTextMessage({ toPhone: normalizedFrom, text: replyText });
       return { deduplicated: false, routedTo: 'owner_agent', replySent: true };
     } catch (err) {
       return {
@@ -689,7 +691,9 @@ export async function processInboundWhatsAppWebhookMessage(
     }
   }
 
-  // 2. Check if sender is a known Debtor with an open/overdue receivable
+  // 2. Check if sender is a known Debtor with an open/overdue receivable.
+  // Prioritize the business that most recently sent an outbound WhatsApp message to this debtor
+  // so multi-business debtors always reply to the right workspace.
   const debtorMatch = await query<{
     business_id: string;
     debtor_id: string;
@@ -698,11 +702,18 @@ export async function processInboundWhatsAppWebhookMessage(
     `SELECT r.business_id, d.id AS debtor_id, r.id AS receivable_id
      FROM debtors d
      JOIN receivables r ON r.debtor_id = d.id AND r.business_id = d.business_id
+     LEFT JOIN LATERAL (
+       SELECT MAX(m.created_at) AS last_outbound_at
+       FROM messages m
+       WHERE m.receivable_id = r.id
+         AND m.direction = 'outbound'
+         AND m.channel = 'whatsapp'
+     ) last_msg ON TRUE
      WHERE d.phone = $1
        AND r.status IN ('open', 'overdue', 'partially_paid', 'disputed')
-     ORDER BY r.updated_at DESC
+     ORDER BY last_msg.last_outbound_at DESC NULLS LAST, r.updated_at DESC
      LIMIT 1`,
-    [msg.fromPhone],
+    [normalizedFrom],
   );
 
   if (debtorMatch.rows[0]) {
@@ -712,12 +723,12 @@ export async function processInboundWhatsAppWebhookMessage(
       debtorId: match.debtor_id,
       receivableId: match.receivable_id,
       providerMessageId: msg.providerMessageId,
-      fromPhone: msg.fromPhone,
+      fromPhone: normalizedFrom,
       text: msg.text,
     });
 
     try {
-      await whatsAppClient.sendTextMessage({ toPhone: msg.fromPhone, text: outcome.replyText });
+      await whatsAppClient.sendTextMessage({ toPhone: normalizedFrom, text: outcome.replyText });
       return { deduplicated: false, routedTo: 'debtor_handler', replySent: true };
     } catch (err) {
       return {

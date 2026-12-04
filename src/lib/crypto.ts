@@ -89,7 +89,15 @@ export function verifyMetaWebhookSignature(
 
 /**
  * Normalize phone numbers to digits-only E.164 (without leading '+') for consistent matching.
+ * Handles '+234...', '00234...', spaces/dashes, and 11-digit Nigerian local mobile numbers ('080...' -> '23480...').
  */
 export function normalizePhoneNumber(phone: string): string {
-  return phone.replace(/[^\d]/g, '');
+  let digits = phone.replace(/[^\d]/g, '');
+  if (digits.startsWith('00') && digits.length > 10) {
+    digits = digits.slice(2);
+  }
+  if (/^0[789]\d{9}$/.test(digits)) {
+    digits = `234${digits.slice(1)}`;
+  }
+  return digits;
 }

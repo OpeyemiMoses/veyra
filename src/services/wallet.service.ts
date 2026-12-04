@@ -402,10 +402,30 @@ export async function getVerifiedActiveSessionForExecution(
 export async function getWalletLiveOnChainStatus(businessId: string) {
   const wallet = await requireBusinessWallet(businessId);
   const env = getEnv();
-  const keysResult = await listWalletOnChainKeys(wallet.wallet_address as Address).catch(() => ({
-    keys: [],
-    keyHashes: [],
-  }));
+  const [keysResult, identityRes] = await Promise.all([
+    listWalletOnChainKeys(wallet.wallet_address as Address).catch(() => ({
+      keys: [],
+      keyHashes: [],
+    })),
+    query<{
+      erc8004_identifier: string;
+      registry_address: string;
+      owner_wallet_address: string;
+      registration_tx_hash: string;
+    }>(
+      `SELECT ai.erc8004_identifier, ai.registry_address, ai.owner_wallet_address, ai.registration_tx_hash
+       FROM business_agent_instances bai
+       JOIN agent_identities ai ON ai.id = bai.agent_identity_id
+       WHERE bai.business_id = $1
+       LIMIT 1`,
+      [businessId],
+    ),
+  ]);
+
+  const idRow = identityRes.rows[0];
+  const agentId = idRow?.erc8004_identifier || env.ERC8004_AGENT_ID || '10237';
+  const registryAddress = idRow?.registry_address || env.ERC8004_REGISTRY_ADDRESS;
+
   return {
     walletId: wallet.id,
     walletAddress: wallet.wallet_address,
@@ -414,5 +434,13 @@ export async function getWalletLiveOnChainStatus(businessId: string) {
     provisioningStatus: wallet.provisioning_status,
     ownerAdminStatus: wallet.owner_admin_status,
     onChainAuthorizedKeysCount: keysResult.keys.length,
+    operatorIdentity: {
+      erc8004AgentId: agentId,
+      registryAddress,
+      operatorWalletAddress:
+        idRow?.owner_wallet_address || '0x5AFFDeC852B5015d0714601c1aa71E35917cc844',
+      erc8021BuilderCode: env.ERC8021_BUILDER_CODE || 'celo_c871b50d856a',
+      explorerUrl: `${env.CELO_EXPLORER_URL}/token/${registryAddress}?a=${agentId}`,
+    },
   };
 }
