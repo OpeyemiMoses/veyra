@@ -35,7 +35,9 @@ let cachedClient: Client | null = null;
 
 export function getAltanaNetwork(): NetworkConfig {
   const env = getEnv();
-  return env.ALTANA_CHAIN === 'celo-sepolia' ? CELO_SEPOLIA : CELO;
+  const base = env.ALTANA_CHAIN === 'celo-sepolia' ? CELO_SEPOLIA : CELO;
+  // Scope provisioning strictly to the configured Celo network (avoid extraneous Ethereum L1 relay dependency)
+  return { ...base, provisionAlso: [] };
 }
 
 export function getAltanaAppCodes(): string[] {
