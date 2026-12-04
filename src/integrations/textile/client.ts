@@ -49,6 +49,7 @@ export interface TextileFirmQuoteResponse {
     id?: string;
     rfqId?: string;
     status: string;
+    claimToken?: string;
     sellToken?: Address;
     buyToken?: Address;
     sellAmount?: string;
@@ -57,7 +58,17 @@ export interface TextileFirmQuoteResponse {
     rateRay?: string;
     expiresAt?: string;
     expiry?: number;
+    quote?: {
+      sellAmount?: string;
+      buyAmount?: string;
+      feeAmount?: string;
+      rateRay?: string;
+      expiresAt?: string;
+      reactor?: Address;
+      spender?: Address;
+    };
     transactions?: {
+      approval?: TextileRfqTransactionPayload;
       approve?: TextileRfqTransactionPayload;
       swap?: TextileRfqTransactionPayload;
     };
@@ -191,7 +202,7 @@ export class TextileFxClient {
       headers: this.headers(),
       body: JSON.stringify(payload),
     });
-    const claimToken = res.headers.get('x-rfq-claim') ?? undefined;
+    const headerClaim = res.headers.get('x-rfq-claim') ?? undefined;
     const body = (await res.json()) as TextileFirmQuoteResponse;
     if (!res.ok) {
       throw new AppError(
@@ -201,6 +212,7 @@ export class TextileFxClient {
         body,
       );
     }
+    const claimToken = headerClaim ?? body.data?.claimToken;
     return { ...body, claimToken };
   }
 

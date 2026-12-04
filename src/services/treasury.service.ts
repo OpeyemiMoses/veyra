@@ -231,8 +231,10 @@ export async function quoteTreasuryConversion(params: {
   }
 
   const providerQuoteId = quoteData.id ?? quoteData.rfqId ?? generateOpaqueToken(8);
-  const expiresAtIso = quoteData.expiresAt
-    ? new Date(quoteData.expiresAt).toISOString()
+  const nestedQuote = quoteData.quote;
+  const rawExpiresAt = quoteData.expiresAt ?? nestedQuote?.expiresAt;
+  const expiresAtIso = rawExpiresAt
+    ? new Date(rawExpiresAt).toISOString()
     : quoteData.expiry
       ? new Date(quoteData.expiry * 1000).toISOString()
       : new Date(Date.now() + 55_000).toISOString();
@@ -254,11 +256,11 @@ export async function quoteTreasuryConversion(params: {
       params.sourceAsset,
       params.destinationAsset,
       sellAmountRaw.toString(),
-      quoteData.buyAmount ?? preview.data.buyAmount,
-      quoteData.feeAmount ?? preview.data.feeAmount,
-      quoteData.rateRay ?? preview.data.rateRay,
+      quoteData.buyAmount ?? nestedQuote?.buyAmount ?? preview.data.buyAmount,
+      quoteData.feeAmount ?? nestedQuote?.feeAmount ?? preview.data.feeAmount,
+      quoteData.rateRay ?? nestedQuote?.rateRay ?? preview.data.rateRay,
       providerQuoteId,
-      firmRes.claimToken ?? null,
+      firmRes.claimToken ?? quoteData.claimToken ?? null,
       JSON.stringify(quoteData),
       expiresAtIso,
       env.TEXTILE_INCLUDE_ATTRIBUTION,
@@ -388,7 +390,11 @@ export async function executeTreasuryConversion(params: {
   // Resolve executable calldata from firm quote (or /rfq/execute)
   let quotePayload = conv.quote_payload_json as Record<string, unknown>;
   let txGroup = quotePayload.transactions as
-    | { approve?: { to: Address; data: Hex; value?: string }; swap?: { to: Address; data: Hex; value?: string } }
+    | {
+        approval?: { to: Address; data: Hex; value?: string };
+        approve?: { to: Address; data: Hex; value?: string };
+        swap?: { to: Address; data: Hex; value?: string };
+      }
     | undefined;
 
   if (!txGroup?.swap && !quotePayload.tx && conv.provider_quote_id) {
@@ -420,11 +426,12 @@ export async function executeTreasuryConversion(params: {
   }
 
   const calls: Call[] = [];
-  if (txGroup?.approve?.to && txGroup?.approve?.data) {
+  const approvalTx = txGroup?.approval ?? txGroup?.approve;
+  if (approvalTx?.to && approvalTx?.data) {
     calls.push({
-      to: txGroup.approve.to,
-      data: txGroup.approve.data,
-      value: BigInt(txGroup.approve.value ?? '0'),
+      to: approvalTx.to,
+      data: approvalTx.data,
+      value: BigInt(approvalTx.value ?? '0'),
     });
   } else {
     // Check ERC-20 allowance for swap target and prepend approve if needed
