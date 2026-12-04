@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { encodeFunctionData, parseAbi, type Address } from 'viem';
+import { appendErc8021Attribution } from '@/lib/erc8021';
 import {
   AlertTriangle,
   ArrowRight,
@@ -127,11 +128,12 @@ export default function PublicCheckoutPage() {
           ? checkout.alternatePaymentOption
           : checkout;
 
-      const data = encodeFunctionData({
+      const rawData = encodeFunctionData({
         abi: ERC20_TRANSFER_ABI,
         functionName: 'transfer',
         args: [checkout.recipientWallet, BigInt(activeOption.tokenAmountRaw)],
       });
+      const data = appendErc8021Attribution(rawData);
 
       const hash = (await eth.request({
         method: 'eth_sendTransaction',

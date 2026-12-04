@@ -6,7 +6,7 @@ import {
   isWhatsAppWebhookVerificationConfigured,
 } from '../config/env.js';
 import { getCeloChainHealth } from '../integrations/celo/client.js';
-import { getAltanaFeeCurrencies, getAltanaNetwork } from '../integrations/altana/client.js';
+import { getAltanaAppCodes, getAltanaFeeCurrencies, getAltanaNetwork } from '../integrations/altana/client.js';
 import { textileFxClient } from '../integrations/textile/client.js';
 
 export const healthRoutes = new Hono();
@@ -25,6 +25,7 @@ healthRoutes.get('/health', async (c) => {
       altanaChain: env.ALTANA_CHAIN,
       textileFxMode: env.TEXTILE_FX_API_KEY ? 'partner_api_key' : 'keyless_taker_proof',
       erc8004AgentId: env.ERC8004_AGENT_ID || 'not_registered_yet',
+      erc8021AppCodes: ['altana', ...getAltanaAppCodes()],
       whatsappOutbound: isWhatsAppOutboundConfigured(env) ? 'configured' : 'awaiting_meta_credentials',
       whatsappWebhookVerification: isWhatsAppWebhookVerificationConfigured(env)
         ? 'configured'

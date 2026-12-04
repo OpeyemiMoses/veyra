@@ -42,10 +42,11 @@ export function getAltanaNetwork(): NetworkConfig {
 
 export function getAltanaAppCodes(): string[] {
   const env = getEnv();
-  const codes = ['veyra'];
+  const codes: string[] = [];
   if (env.ERC8021_BUILDER_CODE && /^[a-z0-9_]{1,32}$/.test(env.ERC8021_BUILDER_CODE)) {
     codes.push(env.ERC8021_BUILDER_CODE);
   }
+  codes.push('veyra');
   return codes;
 }
 
