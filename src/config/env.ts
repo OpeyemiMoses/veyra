@@ -37,7 +37,7 @@ const envSchema = z.object({
     .string()
     .transform((v) => v !== 'false')
     .default('true'),
-  ERC8021_BUILDER_CODE: z.string().optional().default(''),
+  ERC8021_BUILDER_CODE: z.string().optional().default('celo_c871b50d856a'),
 
   // Altana
   ALTANA_CHAIN: z.enum(['celo', 'celo-sepolia']).default('celo'),
