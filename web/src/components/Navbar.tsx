@@ -47,7 +47,6 @@ const DASHBOARD_TABS = [
 export function Navbar({ mode, dashboard, onConnectHover }: NavbarProps) {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [bizMenuOpen, setBizMenuOpen] = useState(false);
 
   useEffect(() => {
     const onScroll = () => {
@@ -57,8 +56,6 @@ export function Navbar({ mode, dashboard, onConnectHover }: NavbarProps) {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
-
-  const activeBiz = dashboard?.businesses.find((b) => b.id === dashboard.activeBusinessId);
 
   return (
     <header
@@ -71,68 +68,19 @@ export function Navbar({ mode, dashboard, onConnectHover }: NavbarProps) {
         className={`mx-auto flex items-center justify-between gap-2 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           scrolled
             ? `${
-                mode === 'dashboard' ? 'max-w-[1060px]' : 'max-w-[820px]'
+                mode === 'dashboard' ? 'max-w-[960px]' : 'max-w-[820px]'
               } rounded-full bg-[#F5F4EE]/92 backdrop-blur-md border border-[#0A0B0A]/12 shadow-[0_14px_38px_-18px_rgba(10,11,10,0.22)] px-4 md:px-5 h-14`
             : 'max-w-[1380px] rounded-none bg-[#F5F4EE]/88 backdrop-blur-sm border-b border-[#0A0B0A]/10 px-4 sm:px-6 md:px-10 h-20'
         }`}
       >
-        {/* Left: Official Veyra Logo + optional Dashboard Business Switcher */}
-        <div className="flex items-center gap-4 min-w-0">
+        {/* Left: Official Veyra Logo */}
+        <div className="flex items-center min-w-0">
           <Link
             href={mode === 'dashboard' ? '/dashboard' : '/'}
             className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0B0A] rounded-lg"
           >
             <VeyraLogo size={scrolled ? 'sm' : 'md'} />
           </Link>
-
-          {mode === 'dashboard' && dashboard && activeBiz && (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setBizMenuOpen((v) => !v)}
-                title={`${activeBiz.name} (${activeBiz.operating_denomination}) — Switch workspace`}
-                aria-label={`Switch workspace (${activeBiz.name})`}
-                className="w-8 h-8 rounded-full bg-[#0A0B0A] text-[#D7FF32] font-semibold text-[13px] inline-flex items-center justify-center ring-1 ring-[#0A0B0A]/15 hover:ring-2 hover:ring-[#D7FF32] transition-all shrink-0"
-              >
-                {(activeBiz.name.trim()[0] ?? 'V').toUpperCase()}
-              </button>
-
-              {bizMenuOpen && (
-                <div className="absolute left-0 mt-2.5 w-60 bg-white border border-[#0A0B0A]/14 shadow-[0_20px_48px_-16px_rgba(10,11,10,0.22)] rounded-2xl py-2 z-50">
-                  <div className="px-3.5 py-1.5 text-[11px] uppercase tracking-[0.08em] text-[#5C615B]">
-                    Workspaces
-                  </div>
-                  {dashboard.businesses.map((b) => (
-                    <button
-                      key={b.id}
-                      type="button"
-                      onClick={() => {
-                        dashboard.onSelectBusiness(b.id);
-                        setBizMenuOpen(false);
-                      }}
-                      className={`w-full text-left px-3.5 py-2 text-[13px] flex items-center justify-between hover:bg-[#F5F4EE] transition-colors ${
-                        b.id === dashboard.activeBusinessId
-                          ? 'font-semibold text-[#0A0B0A] bg-[#F5F4EE]/70'
-                          : 'text-[#5C615B]'
-                      }`}
-                    >
-                      <span className="truncate">{b.name}</span>
-                      <span className="font-mono-tabular text-[11px]">{b.operating_denomination}</span>
-                    </button>
-                  ))}
-                  <div className="border-t border-[#0A0B0A]/10 mt-1.5 pt-1.5 px-2">
-                    <Link
-                      href="/connect?newBusiness=1"
-                      onClick={() => setBizMenuOpen(false)}
-                      className="block w-full text-left px-2.5 py-1.5 text-[12px] font-medium text-[#0A0B0A] hover:bg-[#D7FF32]/50 rounded-lg"
-                    >
-                      + Create isolated business
-                    </Link>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
         </div>
 
         {/* Center Links */}

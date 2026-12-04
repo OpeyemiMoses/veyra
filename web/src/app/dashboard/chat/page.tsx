@@ -25,8 +25,8 @@ interface ChatMessage {
 
 const CHAT_SUGGESTIONS = [
   {
-    label: 'Check my live treasury balance',
-    prompt: 'What is our live treasury balance in naira and dollars right now?',
+    label: 'Check my live treasury balances',
+    prompt: 'What are all our live treasury balances right now, including cNGN, USDT, and CELO?',
   },
   {
     label: 'Preview converting 5 dollars to naira',

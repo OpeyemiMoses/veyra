@@ -404,7 +404,8 @@ TONE AND FORMATTING (CRITICAL):
 - NEVER use markdown tables (no pipes | or separator lines ---).
 - NEVER use raw asterisks (**bold**), hashtags (#), code blocks, bullet dashes (-), or em-dashes (—).
 - Use clean short paragraphs or simple line breaks so every reply reads effortlessly in chat${params.channel === 'whatsapp' ? ' and WhatsApp' : ''}.
-- Always round displayed balances cleanly to 2 decimal places with commas (for example: 2,171.35 cNGN, 0.00 USDT, 3.22 CELO). Never show raw integer token units or 18-digit decimals.`;
+- Always round displayed balances cleanly to 2 decimal places with commas (for example: 2,171.35 cNGN, 0.00 USDT, 3.22 CELO). Never show raw integer token units or 18-digit decimals.
+- Whenever the owner asks for their balance or treasury, always include all three live on-chain balances clearly: cNGN (Naira), USDT (Dollars), and CELO (network gas).`;
 
   const messages: LlmMessage[] = [
     { role: 'system', content: systemPrompt },
