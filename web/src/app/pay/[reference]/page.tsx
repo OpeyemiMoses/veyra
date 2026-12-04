@@ -21,13 +21,22 @@ const ERC20_TRANSFER_ABI = parseAbi([
   'function transfer(address to, uint256 value) returns (bool)',
 ]);
 
+interface AlternatePaymentOption {
+  tokenSymbol: 'cNGN' | 'USDT';
+  tokenContract: Address;
+  tokenDecimals: number;
+  tokenAmountRaw: string;
+  tokenAmountFormatted: string;
+  note: string;
+}
+
 interface PublicCheckout {
   reference: string;
   businessName: string;
   invoiceReference: string | null;
   description: string;
   denomination: string;
-  tokenSymbol: string;
+  tokenSymbol: 'cNGN' | 'USDT';
   tokenContract: Address;
   tokenDecimals: number;
   tokenAmountRaw: string;
@@ -37,6 +46,7 @@ interface PublicCheckout {
   recipientWallet: Address;
   expiresAt: string;
   status: string;
+  alternatePaymentOption?: AlternatePaymentOption | null;
   note: string;
 }
 
@@ -51,6 +61,7 @@ export default function PublicCheckoutPage() {
   const reference = params.reference;
 
   const [checkout, setCheckout] = useState<PublicCheckout | null>(null);
+  const [selectedAsset, setSelectedAsset] = useState<'primary' | 'alternate'>('primary');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [txHash, setTxHash] = useState('');
@@ -111,19 +122,24 @@ export default function PublicCheckoutPage() {
         });
       }
 
+      const activeOption =
+        selectedAsset === 'alternate' && checkout.alternatePaymentOption
+          ? checkout.alternatePaymentOption
+          : checkout;
+
       const data = encodeFunctionData({
         abi: ERC20_TRANSFER_ABI,
         functionName: 'transfer',
-        args: [checkout.recipientWallet, BigInt(checkout.tokenAmountRaw)],
+        args: [checkout.recipientWallet, BigInt(activeOption.tokenAmountRaw)],
       });
 
       const hash = (await eth.request({
         method: 'eth_sendTransaction',
-        params: [{ from, to: checkout.tokenContract, data, value: '0x0' }],
+        params: [{ from, to: activeOption.tokenContract, data, value: '0x0' }],
       })) as string;
 
       setTxHash(hash);
-      await verifySubmittedHash(hash, true);
+      await verifySubmittedHash(hash, true, activeOption.tokenSymbol);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Wallet transaction cancelled or failed');
     } finally {
@@ -131,10 +147,19 @@ export default function PublicCheckoutPage() {
     }
   }
 
-  async function verifySubmittedHash(hashToVerify: string, autoPoll = false) {
+  async function verifySubmittedHash(
+    hashToVerify: string,
+    autoPoll = false,
+    paidAssetOverride?: 'cNGN' | 'USDT',
+  ) {
     if (!checkout) return;
     setError(null);
     setSubmitting(true);
+    const chosenAsset =
+      paidAssetOverride ??
+      (selectedAsset === 'alternate' && checkout.alternatePaymentOption
+        ? checkout.alternatePaymentOption.tokenSymbol
+        : checkout.tokenSymbol);
     try {
       const maxAttempts = autoPoll ? 15 : 4;
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -147,7 +172,7 @@ export default function PublicCheckoutPage() {
         }>(`/api/v1/payment-requests/${checkout.reference}/submit`, {
           method: 'POST',
           token: null,
-          body: { txHash: hashToVerify.trim() },
+          body: { txHash: hashToVerify.trim(), paidAsset: chosenAsset },
         });
         setVerifiedReceipt(res);
         if (res.verified || res.status !== 'confirming') {
@@ -223,11 +248,38 @@ export default function PublicCheckoutPage() {
           <ReceiptCard
             top={
               <div className="space-y-5">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3">
                   <span className="text-[14px] text-[#5C615B]">Pay link</span>
-                  <span className="px-3.5 py-1 rounded-full bg-[#F0EFEA] font-mono-tabular text-[12.5px] font-medium text-[#0A0B0A]">
-                    {checkout.tokenSymbol}
-                  </span>
+                  {checkout.alternatePaymentOption ? (
+                    <div className="inline-flex rounded-full bg-[#F0EFEA] p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedAsset('primary')}
+                        className={`px-3 py-1 rounded-full font-mono-tabular text-[12px] font-medium transition-colors ${
+                          selectedAsset === 'primary'
+                            ? 'bg-[#0A0B0A] text-[#F5F4EE]'
+                            : 'text-[#5C615B] hover:text-[#0A0B0A]'
+                        }`}
+                      >
+                        {checkout.tokenSymbol}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedAsset('alternate')}
+                        className={`px-3 py-1 rounded-full font-mono-tabular text-[12px] font-medium transition-colors ${
+                          selectedAsset === 'alternate'
+                            ? 'bg-[#0A0B0A] text-[#F5F4EE]'
+                            : 'text-[#5C615B] hover:text-[#0A0B0A]'
+                        }`}
+                      >
+                        {checkout.alternatePaymentOption.tokenSymbol}
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="px-3.5 py-1 rounded-full bg-[#F0EFEA] font-mono-tabular text-[12.5px] font-medium text-[#0A0B0A]">
+                      {checkout.tokenSymbol}
+                    </span>
+                  )}
                 </div>
 
                 <div>
@@ -238,10 +290,17 @@ export default function PublicCheckoutPage() {
                   <p className="mt-2 text-[14.5px] text-[#5C615B]">
                     Fixed amount:{' '}
                     <span className="font-mono-tabular font-semibold text-[#0A0B0A]">
-                      {formatTokenAmount(checkout.tokenAmountFormatted)} {checkout.tokenSymbol}
+                      {selectedAsset === 'alternate' && checkout.alternatePaymentOption
+                        ? `${formatTokenAmount(checkout.alternatePaymentOption.tokenAmountFormatted)} ${checkout.alternatePaymentOption.tokenSymbol}`
+                        : `${formatTokenAmount(checkout.tokenAmountFormatted)} ${checkout.tokenSymbol}`}
                     </span>
                     {checkout.description ? ` · ${checkout.description}` : ''}
                   </p>
+                  {selectedAsset === 'alternate' && checkout.alternatePaymentOption && (
+                    <p className="mt-1.5 text-[12.5px] text-[#146C43]">
+                      Settles your {formatTokenAmount(checkout.tokenAmountFormatted)} {checkout.tokenSymbol} invoice using live Textile FX pricing.
+                    </p>
+                  )}
                 </div>
 
                 <div className="pt-2 flex items-center justify-between text-[12.5px] text-[#5C615B]">

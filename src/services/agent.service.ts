@@ -17,7 +17,23 @@ import {
   listReceivables,
   validateReceivableInput,
 } from './receivable.service.js';
-import { getBusinessTreasuryOverview, quoteTreasuryConversion } from './treasury.service.js';
+import {
+  executeTreasuryConversion,
+  getBusinessTreasuryOverview,
+  quoteTreasuryConversion,
+} from './treasury.service.js';
+
+function normalizeDenominationInput(raw: unknown): SupportedDenomination {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (['usd', 'usdt', 'usd₮', '$', 'dollar', 'dollars', 'us dollar'].includes(s)) return 'USD';
+  return 'NGN';
+}
+
+function normalizeTokenInput(raw: unknown): SupportedTokenSymbol {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (['usd', 'usdt', 'usd₮', '$', 'dollar', 'dollars'].includes(s)) return 'USDT';
+  return 'cNGN';
+}
 
 const OWNER_AGENT_TOOLS: LlmToolDefinition[] = [
   {
@@ -111,13 +127,31 @@ const OWNER_AGENT_TOOLS: LlmToolDefinition[] = [
     type: 'function',
     function: {
       name: 'preview_textile_fx_conversion',
-      description: 'Fetch a live indicative conversion quote between cNGN and USDT on Celo via Textile FX v2.',
+      description:
+        'Fetch a live indicative conversion quote between cNGN (Naira) and USDT (Dollars) on Celo via Textile FX v2.',
       parameters: {
         type: 'object',
         required: ['sourceAsset', 'destinationAsset', 'sourceAmountDecimal'],
         properties: {
-          sourceAsset: { type: 'string', enum: ['cNGN', 'USDT'] },
-          destinationAsset: { type: 'string', enum: ['cNGN', 'USDT'] },
+          sourceAsset: { type: 'string', enum: ['cNGN', 'USDT'], description: 'Use cNGN when owner says Naira/NGN, USDT when owner says Dollars/USD.' },
+          destinationAsset: { type: 'string', enum: ['cNGN', 'USDT'], description: 'Use cNGN when owner says Naira/NGN, USDT when owner says Dollars/USD.' },
+          sourceAmountDecimal: { type: 'string' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'convert_treasury_balance',
+      description:
+        'Execute a live treasury conversion between cNGN (Naira) and USDT (Dollars) via Textile FX v2 using the business Altana scoped session key. Only call when the owner explicitly asks to convert funds now.',
+      parameters: {
+        type: 'object',
+        required: ['sourceAsset', 'destinationAsset', 'sourceAmountDecimal'],
+        properties: {
+          sourceAsset: { type: 'string', enum: ['cNGN', 'USDT'], description: 'Use cNGN for Naira/NGN, USDT for Dollars/USD.' },
+          destinationAsset: { type: 'string', enum: ['cNGN', 'USDT'], description: 'Use cNGN for Naira/NGN, USDT for Dollars/USD.' },
           sourceAmountDecimal: { type: 'string' },
         },
       },
@@ -188,17 +222,20 @@ async function executeOwnerTool(
       });
 
     case 'create_receivable': {
+      const denom = normalizeDenominationInput(args.denomination);
       const input = {
         businessId,
         actorUserId: userId,
         actorType: 'owner' as const,
         debtorName: String(args.debtorName ?? ''),
         amount: String(args.amount ?? ''),
-        denomination: String(args.denomination ?? 'NGN') as SupportedDenomination,
+        denomination: denom,
         dueDate: String(args.dueDate ?? ''),
         preferredSettlementAsset: args.preferredSettlementAsset
-          ? (String(args.preferredSettlementAsset) as SupportedTokenSymbol)
-          : undefined,
+          ? normalizeTokenInput(args.preferredSettlementAsset)
+          : denom === 'USD'
+            ? ('USDT' as SupportedTokenSymbol)
+            : ('cNGN' as SupportedTokenSymbol),
         contactChannel: String(args.contactChannel ?? 'whatsapp') as 'whatsapp' | 'email' | 'sms',
         contactValue: String(args.contactValue ?? ''),
         description: typeof args.description === 'string' ? args.description : '',
@@ -253,11 +290,35 @@ async function executeOwnerTool(
         businessId,
         actorId: userId,
         actorType: 'owner',
-        sourceAsset: String(args.sourceAsset) as SupportedTokenSymbol,
-        destinationAsset: String(args.destinationAsset) as SupportedTokenSymbol,
+        sourceAsset: normalizeTokenInput(args.sourceAsset),
+        destinationAsset: normalizeTokenInput(args.destinationAsset),
         sourceAmountDecimal: String(args.sourceAmountDecimal),
         firm: false,
       });
+
+    case 'convert_treasury_balance': {
+      const sourceAsset = normalizeTokenInput(args.sourceAsset);
+      const destinationAsset = normalizeTokenInput(args.destinationAsset);
+      const sourceAmountDecimal = String(args.sourceAmountDecimal);
+      const firmQuote = await quoteTreasuryConversion({
+        businessId,
+        actorId: userId,
+        actorType: 'owner',
+        sourceAsset,
+        destinationAsset,
+        sourceAmountDecimal,
+        firm: true,
+      });
+      if (firmQuote.mode !== 'firm_quote' || !('conversion' in firmQuote) || !firmQuote.conversion?.id) {
+        return firmQuote;
+      }
+      return executeTreasuryConversion({
+        businessId,
+        conversionId: String(firmQuote.conversion.id),
+        actorId: userId,
+        actorType: 'owner',
+      });
+    }
 
     case 'get_cashflow_briefing':
       return getCashflowBriefing(businessId, {
@@ -322,16 +383,28 @@ export async function runOwnerAgentChat(params: {
     [params.businessId, params.userId, params.channel, params.message],
   );
 
-  const systemPrompt = `You are Veyra, the intelligent business revenue and treasury operator for "${business.name}" (Operating Denomination: ${business.operating_denomination}, Status: ${business.status}, Agent Paused: ${business.agent_paused}, Wallet: ${business.wallet_address ?? 'NOT PROVISIONED'}).
+  const systemPrompt = `You are Veyra, the warm, reliable revenue and treasury assistant for "${business.name}" (Operating currency: ${business.operating_denomination}, Status: ${business.status}, Agent paused: ${business.agent_paused}, Wallet: ${business.wallet_address ?? 'Not yet set up'}).
 Today's date is ${todayStr}.
 
+CURRENCY UNDERSTANDING:
+- Whenever the owner says "naira", "NGN", or "₦", they mean NGN settled in cNGN on Celo.
+- Whenever the owner says "dollars", "USD", or "$", they mean USD settled in USD₮ (USDT) on Celo.
+- Collected USD₮ stays in USD₮ by default unless the owner asks you to convert it to cNGN (Naira) or enables auto-conversion.
+- Debtors can pay an NGN (cNGN) checkout link using either cNGN or USD₮ on Celo.
+
 STRICT FINANCIAL RULES:
-1. Real money, real records: NEVER fabricate customers, receivables, balances, payments, quotes, or transaction hashes. Always call tools for live facts.
-2. No silent invention: When creating a receivable, ALL of debtor name, amount, denomination (NGN/USD), due date (YYYY-MM-DD), contact channel, and contact value are required. If any is missing, ask the owner clearly instead of guessing.
-3. Promises are NOT cash: Always separate verified on-chain balances from unpaid receivables and debtor promises.
-4. On-chain evidence is authoritative: Never claim a crypto payment is paid unless verified on Celo.
-5. Respect policy blocks and unconfigured integrations honestly — if a tool returns an error or missing configuration, report the exact reason transparently.
-6. Keep responses concise, executive, and clear${params.channel === 'whatsapp' ? ' (formatted cleanly for WhatsApp)' : ''}.`;
+1. Real money, real records: Never invent customers, invoices, balances, payments, quotes, or transaction hashes. Always call tools for live facts.
+2. No guessing missing details: Creating a receivable requires debtor name, amount, currency (NGN/USD), due date (YYYY-MM-DD), and contact detail. Ask nicely for anything missing.
+3. Promises are not cash: Always keep confirmed treasury balances separate from unpaid receivables and debtor promises.
+4. On-chain proof only: Never say a payment is settled unless verified on Celo.
+5. Be honest about blocks: If a conversion needs an active Altana session key or a fresh wallet signature, explain that warmly in one plain sentence.
+
+TONE AND FORMATTING (CRITICAL):
+- Write like a helpful, calm human finance partner in natural, pleasant sentences.
+- NEVER use markdown tables (no pipes | or separator lines ---).
+- NEVER use raw asterisks (**bold**), hashtags (#), code blocks, bullet dashes (-), or em-dashes (—).
+- Use clean short paragraphs or simple line breaks so every reply reads effortlessly in chat${params.channel === 'whatsapp' ? ' and WhatsApp' : ''}.
+- Always round displayed balances cleanly to 2 decimal places with commas (for example: 2,171.35 cNGN, 0.00 USDT, 3.22 CELO). Never show raw integer token units or 18-digit decimals.`;
 
   const messages: LlmMessage[] = [
     { role: 'system', content: systemPrompt },

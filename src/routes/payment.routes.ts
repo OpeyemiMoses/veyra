@@ -24,13 +24,17 @@ paymentRoutes.get('/payment-requests/:publicReference', async (c) => {
 
 paymentRoutes.post('/payment-requests/:publicReference/submit', async (c) => {
   const body = z
-    .object({ txHash: z.string().regex(/^0x[a-fA-F0-9]{64}$/) as z.ZodType<Hex> })
+    .object({
+      txHash: z.string().regex(/^0x[a-fA-F0-9]{64}$/) as z.ZodType<Hex>,
+      paidAsset: z.enum(['cNGN', 'USDT']).optional(),
+    })
     .safeParse(await c.req.json());
   if (!body.success) throw new ValidationError('Valid Celo transaction hash (0x...) required');
 
   const result = await submitAndVerifyPaymentTransaction({
     publicReference: c.req.param('publicReference')!,
     txHash: body.data.txHash,
+    paidAsset: body.data.paidAsset,
   });
   return c.json(result);
 });

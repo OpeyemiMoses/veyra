@@ -178,9 +178,10 @@ export default function DashboardPage() {
     validRows: Array<{ rowNumber: number; normalized: Record<string, unknown> }>;
   } | null>(null);
 
-  // FX Preview state
+  // FX Preview & Convert state
   const [fxSource, setFxSource] = useState<'USDT' | 'cNGN'>('USDT');
   const [fxAmount, setFxAmount] = useState('5');
+  const [fxBusy, setFxBusy] = useState(false);
   const [fxResult, setFxResult] = useState<{
     estimatedOutputFormatted: string;
     feeBps: number;
@@ -426,6 +427,7 @@ export default function DashboardPage() {
     e.preventDefault();
     if (!activeBiz) return;
     try {
+      setFxBusy(true);
       const dest = fxSource === 'USDT' ? 'cNGN' : 'USDT';
       const res = await apiRequest<{
         estimatedOutputFormatted: string;
@@ -443,6 +445,50 @@ export default function DashboardPage() {
       setFxResult(res);
     } catch (err) {
       setNotice({ kind: 'err', text: err instanceof Error ? err.message : 'FX preview failed' });
+    } finally {
+      setFxBusy(false);
+    }
+  }
+
+  async function handleExecuteFx() {
+    if (!activeBiz) return;
+    const dest = fxSource === 'USDT' ? 'cNGN' : 'USDT';
+    try {
+      setFxBusy(true);
+      const quote = await apiRequest<{ conversion?: { id: string } }>(
+        `/api/v1/businesses/${activeBiz.id}/treasury/conversions/quote`,
+        {
+          method: 'POST',
+          body: {
+            sourceAsset: fxSource,
+            destinationAsset: dest,
+            sourceAmountDecimal: fxAmount,
+            firm: true,
+          },
+        },
+      );
+      if (!quote.conversion?.id) {
+        throw new Error('Could not lock a firm quote right now.');
+      }
+      const exec = await apiRequest<{ status?: string; explorerUrl?: string }>(
+        `/api/v1/businesses/${activeBiz.id}/treasury/conversions/execute`,
+        {
+          method: 'POST',
+          body: { conversionId: quote.conversion.id },
+        },
+      );
+      setNotice({
+        kind: 'ok',
+        text: `Converted ${fxAmount} ${fxSource} to ${dest} (${exec.status ?? 'completed'}).`,
+      });
+      await loadWorkspaceData(activeBiz.id);
+    } catch (err) {
+      setNotice({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Conversion could not execute',
+      });
+    } finally {
+      setFxBusy(false);
     }
   }
 
@@ -832,27 +878,32 @@ export default function DashboardPage() {
                         </span>
                       </div>
 
-                      <div className="flex-1 py-4 space-y-3 overflow-y-auto max-h-[280px]">
+                      <div className="flex-1 py-4 space-y-3 overflow-y-auto max-h-[300px]">
                         {chatLog.length === 0 ? (
-                          <div className="text-[13.5px] text-[#F5F4EE]/68 space-y-2.5 py-2">
-                            <p>Tell Veyra what you need for {activeBiz.name}:</p>
-                            <div className="space-y-1.5 text-[12.5px] text-[#D7FF32]/90">
-                              <div>• “What is our live treasury balance?”</div>
-                              <div>• “Preview converting 5 USDT to cNGN”</div>
-                              <div>• “Who owes us money right now?”</div>
+                          <div className="text-[13.5px] text-[#F5F4EE]/72 space-y-3 py-2">
+                            <p>Ask Veyra anything about {activeBiz.name}:</p>
+                            <div className="space-y-2 text-[12.5px] text-[#D7FF32]/90">
+                              <div>“What is our live treasury balance?”</div>
+                              <div>“Convert 1.50 USDT to naira”</div>
+                              <div>“Who owes us money right now?”</div>
                             </div>
                           </div>
                         ) : (
                           chatLog.map((m, i) => (
                             <div
                               key={i}
-                              className={`rounded-2xl p-3.5 text-[13.5px] leading-relaxed whitespace-pre-wrap ${
+                              className={`rounded-2xl px-4 py-3 text-[13.5px] leading-relaxed whitespace-pre-wrap break-words ${
                                 m.role === 'owner'
-                                  ? 'bg-[#1D201D] border border-[#F5F4EE]/10 ml-6'
-                                  : 'bg-[#D7FF32] text-[#0A0B0A] font-medium mr-6'
+                                  ? 'bg-[#222622] text-[#F5F4EE] border border-[#F5F4EE]/12 ml-8'
+                                  : 'bg-[#F5F4EE] text-[#0A0B0A] mr-6'
                               }`}
                             >
-                              {m.text}
+                              {m.role === 'veyra' && (
+                                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#146C43] mb-1">
+                                  Veyra
+                                </div>
+                              )}
+                              {m.text.replace(/\*\*/g, '')}
                             </div>
                           ))
                         )}
@@ -1257,13 +1308,24 @@ export default function DashboardPage() {
                       <span>Venue fee: {fxResult ? `${(fxResult.feeBps / 100).toFixed(2)}%` : '0.02%'}</span>
                       <span>Policy: {fxResult?.policyDecision.decision ?? 'Checked live'}</span>
                     </div>
-                    <button
-                      type="submit"
-                      form="fx-preview-form"
-                      className="w-full rounded-full bg-[#D7FF32] text-[#0A0B0A] py-3 text-[13.5px] font-semibold"
-                    >
-                      Fetch Live Quote
-                    </button>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="submit"
+                        form="fx-preview-form"
+                        disabled={fxBusy}
+                        className="w-full rounded-full border border-[#F5F4EE]/22 text-[#F5F4EE] hover:border-[#D7FF32] py-3 text-[13px] font-medium transition-colors disabled:opacity-50"
+                      >
+                        {fxBusy ? 'Checking...' : 'Preview Rate'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleExecuteFx}
+                        disabled={fxBusy}
+                        className="w-full rounded-full bg-[#D7FF32] text-[#0A0B0A] py-3 text-[13px] font-semibold disabled:opacity-50"
+                      >
+                        Convert Now
+                      </button>
+                    </div>
                   </div>
                 }
               />

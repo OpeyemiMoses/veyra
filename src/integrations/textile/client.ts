@@ -177,14 +177,6 @@ export class TextileFxClient {
     takerProof?: Record<string, unknown>;
     includeAttribution?: boolean;
   }): Promise<TextileFirmQuoteResponse> {
-    if (!this.apiKey && !params.takerProof) {
-      throw new AppError(
-        'TEXTILE_FX_AUTH_REQUIRED',
-        'Textile FX v2 firm quote requires either TEXTILE_FX_API_KEY or a signed takerProof from the taker wallet.',
-        400,
-      );
-    }
-
     const cid = params.chainId ?? getEnv().CELO_CHAIN_ID;
     const payload: Record<string, unknown> = {
       chainId: cid,
@@ -205,6 +197,14 @@ export class TextileFxClient {
     const headerClaim = res.headers.get('x-rfq-claim') ?? undefined;
     const body = (await res.json()) as TextileFirmQuoteResponse;
     if (!res.ok) {
+      if (res.status === 401) {
+        throw new AppError(
+          'TEXTILE_FX_AUTH_REQUIRED',
+          'Textile FX needs a fresh wallet confirmation (or Partner API Key) to lock a firm conversion quote right now.',
+          401,
+          body,
+        );
+      }
       throw new AppError(
         'TEXTILE_FX_QUOTE_ERROR',
         `Textile FX /rfq/request failed (${res.status})`,

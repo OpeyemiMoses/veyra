@@ -135,16 +135,20 @@ export async function sendCollectionWhatsAppMessage(params: {
   );
   const dueDateStr = String(row.due_date).slice(0, 10);
 
-  // Transparent, respectful automated assistant message (Decision 06)
+  // Transparent, warm automated assistant message (Decision 06)
+  const assetHint =
+    row.preferred_settlement_asset === 'cNGN'
+      ? 'cNGN or USDT on Celo'
+      : `${row.preferred_settlement_asset} on Celo`;
   const messageText = [
     `Hello ${row.debtor_name},`,
-    `This is Veyra, an automated payment assistant acting on behalf of ${row.business_name}.`,
-    `There is an outstanding balance of ${denom} ${amountFormatted} (due ${dueDateStr})${row.description ? ` for: ${row.description}` : ''}.`,
+    `This is Veyra, the payment assistant for ${row.business_name}.`,
+    `You have an open balance of ${denom} ${amountFormatted} due on ${dueDateStr}${row.description ? ` for ${row.description}` : ''}.`,
     checkoutUrl
-      ? `You can pay securely in ${row.preferred_settlement_asset} on Celo using this fixed-amount link (Ref: ${paymentRef}): ${checkoutUrl}`
+      ? `You can pay securely with ${assetHint} using your payment link (Ref ${paymentRef}): ${checkoutUrl}`
       : '',
     params.customNote ? params.customNote : '',
-    `Reply to this message if you need more time, have a question, or want to opt out of automated reminders.`,
+    `Just reply here if you need more time, have a question, or want to stop reminders.`,
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -462,7 +466,7 @@ export async function handleInboundDebtorWhatsApp(params: {
         actorId: 'veyra_agent',
         actorType: 'agent',
       });
-      replyText = `Thank you! Here is your fixed-amount Celo payment link (${pr.token_amount_formatted} ${pr.token_symbol}, Ref: ${pr.reference}): ${pr.checkout_url}`;
+      replyText = `Thank you! Here is your payment link for ${pr.token_amount_formatted} ${pr.token_symbol} (you can pay with cNGN or USDT on Celo, Ref ${pr.reference}): ${pr.checkout_url}`;
     } catch {
       replyText = `Thank you for confirming. ${businessName} will share your Celo payment link shortly.`;
     }

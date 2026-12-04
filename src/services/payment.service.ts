@@ -9,6 +9,7 @@ import {
 } from '../config/assets.js';
 import { getEnv } from '../config/env.js';
 import { verifyErc20PaymentOnChain } from '../integrations/celo/client.js';
+import { textileFxClient } from '../integrations/textile/client.js';
 import { generateOpaqueToken, sha256Hex } from '../lib/crypto.js';
 import {
   formatUnitsToDecimal,
@@ -18,6 +19,8 @@ import {
 } from '../lib/money.js';
 import { ConflictError, NotFoundError, ValidationError } from '../lib/errors.js';
 import { createNotification, recordAuditEvent } from './audit.service.js';
+import { getActivePolicy, type TreasuryConversionPolicyConfig } from './policy.service.js';
+import { executeTreasuryConversion, quoteTreasuryConversion } from './treasury.service.js';
 import { requireBusinessWallet } from './wallet.service.js';
 
 /**
@@ -187,6 +190,42 @@ export async function getPublicPaymentRequest(publicReference: string) {
     row.status === 'expired' ||
     (row.status === 'awaiting_payment' && new Date(row.expires_at).getTime() <= Date.now());
 
+  // For open NGN (cNGN) checkout links, also offer live USDT payment equivalent via Textile FX v2
+  let alternatePaymentOption: {
+    tokenSymbol: SupportedTokenSymbol;
+    tokenContract: Address;
+    tokenDecimals: number;
+    tokenAmountRaw: string;
+    tokenAmountFormatted: string;
+    note: string;
+  } | null = null;
+
+  if (!isExpired && row.status === 'awaiting_payment' && row.token_symbol === 'cNGN') {
+    try {
+      const usdtCfg = getTokenConfig('USDT');
+      const cngnCfg = getTokenConfig('cNGN');
+      const preview = await textileFxClient.previewQuote({
+        sellToken: usdtCfg.contractAddress,
+        buyToken: cngnCfg.contractAddress,
+        buyAmount: String(row.token_amount_raw),
+      });
+      // Add 0.3% live rate buffer so post-collection conversion lands >= full NGN invoice
+      const baseRaw = BigInt(preview.data.sellAmount);
+      const bufferedRaw = (baseRaw * 1003n) / 1000n;
+      alternatePaymentOption = {
+        tokenSymbol: 'USDT',
+        tokenContract: usdtCfg.contractAddress,
+        tokenDecimals: usdtCfg.decimals,
+        tokenAmountRaw: bufferedRaw.toString(),
+        tokenAmountFormatted: formatUnitsToDecimal(bufferedRaw, usdtCfg.decimals),
+        note: 'Pay in USDT on Celo at the live Textile FX rate. Settles straight to the business treasury.',
+      };
+    } catch {
+      // If invoice is below Textile FX minimum trade (~1 USD₮), gracefully keep primary cNGN option only
+      alternatePaymentOption = null;
+    }
+  }
+
   return {
     reference: row.reference,
     businessName: row.business_name,
@@ -203,6 +242,7 @@ export async function getPublicPaymentRequest(publicReference: string) {
     recipientWallet: row.recipient_wallet,
     expiresAt: row.expires_at,
     status: isExpired ? 'expired' : row.status,
+    alternatePaymentOption,
     note: `Crypto stablecoin payment on Celo (${row.token_symbol}). Send exact token on Celo Mainnet to the listed business treasury wallet.`,
   };
 }
@@ -216,6 +256,7 @@ export async function getPublicPaymentRequest(publicReference: string) {
 export async function submitAndVerifyPaymentTransaction(params: {
   publicReference: string;
   txHash: Hex;
+  paidAsset?: SupportedTokenSymbol;
 }) {
   const env = getEnv();
   const prRes = await query(
@@ -251,12 +292,38 @@ export async function submitAndVerifyPaymentTransaction(params: {
     );
   }
 
+  // Determine expected token contract (primary asset, or cross-asset USDT on an NGN/cNGN invoice)
+  const isCrossAssetUsdt = params.paidAsset === 'USDT' && pr.token_symbol === 'cNGN';
+  const actualTokenCfg = isCrossAssetUsdt
+    ? getTokenConfig('USDT')
+    : getTokenConfig(pr.token_symbol as SupportedTokenSymbol);
+
   // Independent on-chain verification against Celo RPC
-  const verification = await verifyErc20PaymentOnChain({
+  let verification = await verifyErc20PaymentOnChain({
     txHash: normalizedTxHash,
     expectedRecipient: pr.recipient_wallet as Address,
-    expectedTokenContract: pr.token_contract as Address,
+    expectedTokenContract: actualTokenCfg.contractAddress,
   });
+
+  // If debtor sent USDT on a cNGN invoice without specifying paidAsset, detect it safely too
+  let settledAsCrossAssetUsdt = isCrossAssetUsdt;
+  if (
+    !verification.ok &&
+    verification.reason === 'no_matching_transfer_log' &&
+    !params.paidAsset &&
+    pr.token_symbol === 'cNGN'
+  ) {
+    const usdtCfg = getTokenConfig('USDT');
+    const altCheck = await verifyErc20PaymentOnChain({
+      txHash: normalizedTxHash,
+      expectedRecipient: pr.recipient_wallet as Address,
+      expectedTokenContract: usdtCfg.contractAddress,
+    });
+    if (altCheck.ok) {
+      verification = altCheck;
+      settledAsCrossAssetUsdt = true;
+    }
+  }
 
   if (!verification.ok) {
     if (verification.reason === 'tx_not_found' || verification.reason === 'insufficient_confirmations') {
@@ -316,20 +383,39 @@ export async function submitAndVerifyPaymentTransaction(params: {
   }
 
   const { transfer } = verification;
-  const tokenDecimals = Number(pr.token_decimals);
+  const settledTokenSymbol: SupportedTokenSymbol = settledAsCrossAssetUsdt
+    ? 'USDT'
+    : (pr.token_symbol as SupportedTokenSymbol);
+  const settledTokenCfg = getTokenConfig(settledTokenSymbol);
+  const tokenDecimals = settledTokenCfg.decimals;
   const denomination = pr.denomination as SupportedDenomination;
   const minorDecimals = DENOMINATIONS[denomination].minorDecimals;
-  const { minorUnits: receivedMinor } = tokenRawToMinorUnits(
-    transfer.amountRaw,
-    tokenDecimals,
-    minorDecimals,
-  );
+
+  let receivedMinor: bigint;
+  if (settledAsCrossAssetUsdt) {
+    // Convert actual verified USDT on-chain amount into its NGN minor-unit value using live Textile FX v2
+    const cngnCfg = getTokenConfig('cNGN');
+    const fxPreview = await textileFxClient.previewQuote({
+      sellToken: settledTokenCfg.contractAddress,
+      buyToken: cngnCfg.contractAddress,
+      sellAmount: transfer.amountRaw.toString(),
+    });
+    const equivalentCngnRaw = BigInt(fxPreview.data.buyAmount);
+    receivedMinor = tokenRawToMinorUnits(equivalentCngnRaw, cngnCfg.decimals, minorDecimals).minorUnits;
+    // If live FX puts the verified USDT payment within 1% of the full receivable balance, treat as exact settlement
+    const expectedMinor = BigInt(pr.amount_minor);
+    if (receivedMinor >= (expectedMinor * 99n) / 100n && receivedMinor <= (expectedMinor * 1015n) / 1000n) {
+      receivedMinor = expectedMinor;
+    }
+  } else {
+    receivedMinor = tokenRawToMinorUnits(transfer.amountRaw, tokenDecimals, minorDecimals).minorUnits;
+  }
   const amountNormalised = formatUnitsToDecimal(transfer.amountRaw, tokenDecimals);
 
   const isExpired =
     pr.status === 'expired' || new Date(pr.expires_at).getTime() <= Date.now();
 
-  return withTransaction(async (client) => {
+  const settledResult = await withTransaction(async (client) => {
     // Lock receivable row to prevent concurrent race conditions
     const lockedRecv = await client.query(
       `SELECT * FROM receivables WHERE id = $1 AND business_id = $2 FOR UPDATE`,
@@ -397,7 +483,7 @@ export async function submitAndVerifyPaymentTransaction(params: {
         normalizedTxHash,
         transfer.logIndex,
         transfer.tokenContract,
-        pr.token_symbol,
+        settledTokenSymbol,
         transfer.from,
         transfer.to,
         transfer.amountRaw.toString(),
@@ -409,7 +495,7 @@ export async function submitAndVerifyPaymentTransaction(params: {
     );
     const payment = payRes.rows[0]!;
 
-    // Append-only ledger credit (always credited once funds verified in business wallet!)
+    // Append-only ledger credit (always credited in the ACTUAL settled token on-chain!)
     const ledgerIdemKey = `collection:${pr.chain_id}:${normalizedTxHash}:${transfer.logIndex}`;
     await client.query(
       `INSERT INTO ledger_entries (
@@ -420,7 +506,7 @@ export async function submitAndVerifyPaymentTransaction(params: {
       ON CONFLICT (idempotency_key) DO NOTHING`,
       [
         businessId,
-        pr.token_symbol,
+        settledTokenSymbol,
         transfer.amountRaw.toString(),
         amountNormalised,
         payment.id,
@@ -516,6 +602,41 @@ export async function submitAndVerifyPaymentTransaction(params: {
       explorerUrl: `${env.CELO_EXPLORER_URL}/tx/${normalizedTxHash}`,
     };
   });
+
+  // Decoupled post-collection auto-conversion: if debtor paid USDT on a cNGN invoice and owner enabled autoConvertOnCollection,
+  // attempt Textile FX v2 swap to cNGN — never affects the already-verified paid status if conversion cannot execute!
+  if (settledAsCrossAssetUsdt && !isExpired && settledResult.verified) {
+    try {
+      const convPolicy = await getActivePolicy<TreasuryConversionPolicyConfig>(
+        businessId,
+        'treasury_conversion',
+      );
+      if (convPolicy.config.enabled && convPolicy.config.autoConvertOnCollection) {
+        const firmQuote = await quoteTreasuryConversion({
+          businessId,
+          actorId: 'veyra_agent',
+          actorType: 'agent',
+          sourceAsset: 'USDT',
+          destinationAsset: 'cNGN',
+          sourceAmountDecimal: amountNormalised,
+          firm: true,
+          sourcePaymentId: String(settledResult.payment.id),
+        });
+        if (firmQuote.mode === 'firm_quote' && 'conversion' in firmQuote && firmQuote.conversion?.id) {
+          await executeTreasuryConversion({
+            businessId,
+            conversionId: String(firmQuote.conversion.id),
+            actorId: 'veyra_agent',
+            actorType: 'agent',
+          });
+        }
+      }
+    } catch {
+      // Intentionally decoupled: collected USDT remains safely credited in business treasury for manual/chat conversion
+    }
+  }
+
+  return settledResult;
 }
 
 export async function listBusinessPayments(businessId: string) {

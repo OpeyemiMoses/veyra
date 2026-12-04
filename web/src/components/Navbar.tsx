@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, ChevronDown, LogOut, Menu, Pause, Play, X } from 'lucide-react';
+import { ArrowUpRight, LogOut, Menu, X } from 'lucide-react';
 import { VeyraLogo } from './VeyraLogo';
 
 export interface DashboardNavContext {
@@ -86,23 +86,21 @@ export function Navbar({ mode, dashboard, onConnectHover }: NavbarProps) {
           </Link>
 
           {mode === 'dashboard' && dashboard && activeBiz && (
-            <div className="relative hidden sm:block">
+            <div className="relative">
               <button
                 type="button"
                 onClick={() => setBizMenuOpen((v) => !v)}
-                className="flex items-center gap-2 pl-3 pr-2.5 py-1.5 text-[13px] font-medium text-[#0A0B0A] border border-[#0A0B0A]/14 bg-white hover:border-[#0A0B0A]/35 transition-colors rounded-md"
+                title={`${activeBiz.name} (${activeBiz.operating_denomination}) — Switch workspace`}
+                aria-label={`Switch workspace (${activeBiz.name})`}
+                className="w-8 h-8 rounded-full bg-[#0A0B0A] text-[#D7FF32] font-semibold text-[13px] inline-flex items-center justify-center ring-1 ring-[#0A0B0A]/15 hover:ring-2 hover:ring-[#D7FF32] transition-all shrink-0"
               >
-                <span className="truncate max-w-[140px]">{activeBiz.name}</span>
-                <span className="font-mono-tabular text-[11px] text-[#5C615B]">
-                  {activeBiz.operating_denomination}
-                </span>
-                <ChevronDown className="w-3.5 h-3.5 text-[#5C615B]" />
+                {(activeBiz.name.trim()[0] ?? 'V').toUpperCase()}
               </button>
 
               {bizMenuOpen && (
-                <div className="absolute left-0 mt-2 w-60 bg-white border border-[#0A0B0A]/14 shadow-[0_20px_48px_-16px_rgba(10,11,10,0.22)] rounded-lg py-1.5 z-50">
-                  <div className="px-3 py-1.5 text-[11px] uppercase tracking-[0.08em] text-[#5C615B]">
-                    Isolated Workspaces
+                <div className="absolute left-0 mt-2.5 w-60 bg-white border border-[#0A0B0A]/14 shadow-[0_20px_48px_-16px_rgba(10,11,10,0.22)] rounded-2xl py-2 z-50">
+                  <div className="px-3.5 py-1.5 text-[11px] uppercase tracking-[0.08em] text-[#5C615B]">
+                    Workspaces
                   </div>
                   {dashboard.businesses.map((b) => (
                     <button
@@ -112,7 +110,7 @@ export function Navbar({ mode, dashboard, onConnectHover }: NavbarProps) {
                         dashboard.onSelectBusiness(b.id);
                         setBizMenuOpen(false);
                       }}
-                      className={`w-full text-left px-3 py-2 text-[13px] flex items-center justify-between hover:bg-[#F5F4EE] transition-colors ${
+                      className={`w-full text-left px-3.5 py-2 text-[13px] flex items-center justify-between hover:bg-[#F5F4EE] transition-colors ${
                         b.id === dashboard.activeBusinessId
                           ? 'font-semibold text-[#0A0B0A] bg-[#F5F4EE]/70'
                           : 'text-[#5C615B]'
@@ -122,11 +120,11 @@ export function Navbar({ mode, dashboard, onConnectHover }: NavbarProps) {
                       <span className="font-mono-tabular text-[11px]">{b.operating_denomination}</span>
                     </button>
                   ))}
-                  <div className="border-t border-[#0A0B0A]/10 mt-1 pt-1 px-2">
+                  <div className="border-t border-[#0A0B0A]/10 mt-1.5 pt-1.5 px-2">
                     <Link
                       href="/connect?newBusiness=1"
                       onClick={() => setBizMenuOpen(false)}
-                      className="block w-full text-left px-2 py-1.5 text-[12px] font-medium text-[#0A0B0A] hover:bg-[#D7FF32]/50 rounded"
+                      className="block w-full text-left px-2.5 py-1.5 text-[12px] font-medium text-[#0A0B0A] hover:bg-[#D7FF32]/50 rounded-lg"
                     >
                       + Create isolated business
                     </Link>
@@ -212,33 +210,13 @@ export function Navbar({ mode, dashboard, onConnectHover }: NavbarProps) {
           )}
 
           {mode === 'dashboard' && dashboard && (
-            <div className="hidden md:flex items-center gap-2">
-              <button
-                type="button"
-                onClick={dashboard.onTogglePause}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] font-medium border transition-colors rounded-md ${
-                  dashboard.agentPaused
-                    ? 'bg-[#D7FF32] text-[#0A0B0A] border-[#0A0B0A]/20'
-                    : 'bg-white text-[#0A0B0A] border-[#0A0B0A]/15 hover:border-[#0A0B0A]/40'
-                }`}
-              >
-                {dashboard.agentPaused ? (
-                  <>
-                    <Play className="w-3.5 h-3.5" />
-                    Resume agent
-                  </>
-                ) : (
-                  <>
-                    <Pause className="w-3.5 h-3.5" />
-                    Pause agent
-                  </>
-                )}
-              </button>
+            <div className="hidden md:flex items-center">
               <button
                 type="button"
                 onClick={dashboard.onLogout}
                 title="Sign out"
-                className="p-2 text-[#5C615B] hover:text-[#0A0B0A] hover:bg-[#0A0B0A]/[0.05] rounded-md transition-colors"
+                aria-label="Sign out"
+                className="p-2 text-[#5C615B] hover:text-[#0A0B0A] hover:bg-[#0A0B0A]/[0.06] rounded-full transition-colors"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -304,17 +282,7 @@ export function Navbar({ mode, dashboard, onConnectHover }: NavbarProps) {
                     {tab.label}
                   </button>
                 ))}
-                <div className="pt-2 border-t border-[#0A0B0A]/10 flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      dashboard.onTogglePause();
-                      setMobileOpen(false);
-                    }}
-                    className="text-[13px] font-medium text-[#0A0B0A] px-3 py-2 bg-[#F5F4EE] rounded-md"
-                  >
-                    {dashboard.agentPaused ? 'Resume agent' : 'Pause agent'}
-                  </button>
+                <div className="pt-2 border-t border-[#0A0B0A]/10 flex items-center justify-end">
                   <button
                     type="button"
                     onClick={() => {
