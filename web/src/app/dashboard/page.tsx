@@ -505,7 +505,7 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => loadWorkspaceData(activeBiz.id)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-medium bg-white border border-[#0A0B0A]/14 hover:border-[#0A0B0A] transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-medium bg-white border border-[#0A0B0A]/14 hover:border-[#0A0B0A] transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               Refresh live data
@@ -516,7 +516,7 @@ export default function DashboardPage() {
                 setActiveTab('receivables');
                 setShowAddRecv(true);
               }}
-              className="veyra-connect-btn inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium bg-[#0A0B0A] text-[#F5F4EE]"
+              className="veyra-connect-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-medium bg-[#0A0B0A] text-[#F5F4EE]"
             >
               <Plus className="w-4 h-4 text-[#D7FF32]" />
               Add receivable
@@ -587,8 +587,8 @@ export default function DashboardPage() {
           <div className="space-y-8">
             {/* Primary Financial Position Strip — strictly separated by certainty */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              <div className="bg-white border border-[#0A0B0A]/14 p-6">
-                <div className="font-mono-tabular text-[11px] uppercase tracking-[0.08em] text-[#5C615B]">
+              <div className="rounded-[22px] bg-white border border-[#0A0B0A]/12 p-6 shadow-[0_18px_40px_-28px_rgba(10,11,10,0.16)]">
+                <div className="text-[12px] text-[#5C615B]">
                   Verified Available Treasury
                 </div>
                 <div className="mt-2.5 font-mono-tabular text-[28px] font-semibold tracking-[-0.03em]">
@@ -601,8 +601,8 @@ export default function DashboardPage() {
                 </div>
               </div>
 
-              <div className="bg-white border border-[#0A0B0A]/12 p-6">
-                <div className="font-mono-tabular text-[11px] uppercase tracking-[0.08em] text-[#5C615B]">
+              <div className="rounded-[22px] bg-white border border-[#0A0B0A]/12 p-6 shadow-[0_18px_40px_-28px_rgba(10,11,10,0.12)]">
+                <div className="text-[12px] text-[#5C615B]">
                   Unpaid Receivables
                 </div>
                 <div className="mt-2.5 font-mono-tabular text-[28px] font-semibold tracking-[-0.03em]">
@@ -615,8 +615,8 @@ export default function DashboardPage() {
                 </div>
               </div>
 
-              <div className="bg-white border border-[#0A0B0A]/12 p-6">
-                <div className="font-mono-tabular text-[11px] uppercase tracking-[0.08em] text-[#5C615B]">
+              <div className="rounded-[22px] bg-white border border-[#0A0B0A]/12 p-6 shadow-[0_18px_40px_-28px_rgba(10,11,10,0.12)]">
+                <div className="text-[12px] text-[#5C615B]">
                   Promised Inflows (Separate)
                 </div>
                 <div className="mt-2.5 font-mono-tabular text-[28px] font-semibold tracking-[-0.03em] text-[#9A6700]">
@@ -629,8 +629,8 @@ export default function DashboardPage() {
                 </div>
               </div>
 
-              <div className="bg-white border border-[#0A0B0A]/12 p-6">
-                <div className="font-mono-tabular text-[11px] uppercase tracking-[0.08em] text-[#5C615B]">
+              <div className="rounded-[22px] bg-white border border-[#0A0B0A]/12 p-6 shadow-[0_18px_40px_-28px_rgba(10,11,10,0.12)]">
+                <div className="text-[12px] text-[#5C615B]">
                   Recorded Obligations (30d)
                 </div>
                 <div className="mt-2.5 font-mono-tabular text-[28px] font-semibold tracking-[-0.03em]">
@@ -647,7 +647,7 @@ export default function DashboardPage() {
             {/* Priority Queue + Live Groq Owner Agent */}
             <div className="grid lg:grid-cols-12 gap-6 items-start">
               {/* Left 6 cols: Collection Priority Queue */}
-              <div className="lg:col-span-6 bg-white border border-[#0A0B0A]/12 p-6">
+              <div className="lg:col-span-6 rounded-[24px] bg-white border border-[#0A0B0A]/12 p-6 shadow-[0_22px_50px_-30px_rgba(10,11,10,0.15)]">
                 <div className="flex items-center justify-between pb-4 border-b border-[#0A0B0A]/10">
                   <div>
                     <h2 className="text-[16px] font-semibold">Collection Priorities</h2>
@@ -714,7 +714,7 @@ export default function DashboardPage() {
               </div>
 
               {/* Right 6 cols: Live Veyra Conversational Agent (Groq) */}
-              <div className="lg:col-span-6 bg-[#0A0B0A] text-[#F5F4EE] border border-[#0A0B0A] p-6 flex flex-col min-h-[430px]">
+              <div className="lg:col-span-6 rounded-[24px] bg-[#111311] text-[#F5F4EE] border border-[#F5F4EE]/12 p-6 flex flex-col min-h-[430px] shadow-[0_26px_55px_-28px_rgba(0,0,0,0.45)]">
                 <div className="flex items-center justify-between pb-4 border-b border-[#F5F4EE]/12">
                   <div className="flex items-center gap-2.5">
                     <MessageSquare className="w-4 h-4 text-[#D7FF32]" />

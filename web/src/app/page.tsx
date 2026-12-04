@@ -90,21 +90,21 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* Editorial Headline with Pixar-Quality Hummingbird Perched Directly on the "T" */}
-          <div className="relative max-w-[1140px] pt-8 sm:pt-12 md:pt-14">
+          {/* Editorial Headline with Pixar-Quality Hummingbird Perched Pixel-Exact on the "T" */}
+          <div className="relative max-w-[1140px] pt-10 sm:pt-14 md:pt-16">
             <h1 className="text-[44px] sm:text-[66px] md:text-[84px] lg:text-[98px] font-semibold tracking-[-0.045em] leading-[1.0] text-[#0A0B0A]">
               <span className="block">
                 <span className="relative inline-block">
-                  {/* Hummingbird perched cleanly on the top horizontal bar of the capital T */}
+                  {/* Feet sit at y=80.5% of PNG; em positioning locks feet directly onto T's crossbar at every screen size */}
                   <span
-                    className="absolute -top-[58px] sm:-top-[76px] md:-top-[92px] lg:-top-[100px] -left-3 sm:-left-4 z-20"
+                    className="absolute z-20 pointer-events-none"
+                    style={{
+                      bottom: '0.625em',
+                      left: '-0.31em',
+                    }}
                     aria-hidden="true"
                   >
-                    <VeyraMascot
-                      reaction={mascotReaction}
-                      size={78}
-                      className="sm:scale-[1.22] md:scale-[1.42] lg:scale-[1.52] origin-bottom-left"
-                    />
+                    <VeyraMascot reaction={mascotReaction} size="1.22em" />
                   </span>
                   T
                 </span>
