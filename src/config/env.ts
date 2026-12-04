@@ -56,7 +56,7 @@ const envSchema = z.object({
   ERC8004_REGISTRAR_PRIVATE_KEY: z.string().optional().default(''),
 
   // WhatsApp Business Cloud API
-  WHATSAPP_API_VERSION: z.string().default('v21.0'),
+  WHATSAPP_API_VERSION: z.string().default('v23.0'),
   WHATSAPP_ACCESS_TOKEN: z.string().optional().default(''),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional().default(''),
   WHATSAPP_BUSINESS_ACCOUNT_ID: z.string().optional().default(''),
