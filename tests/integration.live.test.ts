@@ -235,7 +235,7 @@ describe('Live End-to-End Backend Integration Tests (Zero Mocks)', () => {
     expect(verifyMetaWebhookSignature(sampleBody, validSig, secret)).toBe(true);
     expect(verifyMetaWebhookSignature(sampleBody, 'sha256=deadbeef', secret)).toBe(false);
 
-    // Outbound WhatsApp reminder MUST fail cleanly (503 INTEGRATION_NOT_CONFIGURED or 403 quiet hours), never fake delivery
+    // Outbound WhatsApp reminder MUST fail cleanly (403 quiet hours, 502 Meta test-number restriction when configured, or 503 unconfigured) — never fake 200 delivery
     const sendRes = await app.request(
       `/api/v1/businesses/${businessAId}/receivables/${receivableAId}/collection-actions`,
       {
@@ -244,6 +244,6 @@ describe('Live End-to-End Backend Integration Tests (Zero Mocks)', () => {
         body: JSON.stringify({}),
       },
     );
-    expect([403, 503]).toContain(sendRes.status);
+    expect([403, 502, 503]).toContain(sendRes.status);
   }, 15_000);
 });
