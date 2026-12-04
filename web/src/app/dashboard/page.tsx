@@ -1742,11 +1742,6 @@ function DashboardContent() {
               />
             </div>
 
-            <div className="rounded-2xl border border-[#9A6700]/30 bg-[#9A6700]/[0.06] p-4 flex items-start gap-3 text-[13.5px]">
-              <AlertTriangle className="w-4 h-4 text-[#9A6700] shrink-0 mt-0.5" />
-              <div>{forecast.caveat}</div>
-            </div>
-
             {/* Record Business Obligation + Owner Draw Affordability Check */}
             <div className="grid lg:grid-cols-12 gap-6 items-start">
               <div className="lg:col-span-6 min-w-0">
@@ -1857,6 +1852,11 @@ function DashboardContent() {
                   );
                 })()}
               </div>
+            </div>
+
+            <div className="rounded-2xl border border-[#9A6700]/25 bg-[#9A6700]/[0.05] px-4 py-3 flex items-start gap-2.5 text-[12.5px] text-[#5C615B]">
+              <AlertTriangle className="w-4 h-4 text-[#9A6700] shrink-0 mt-0.5" />
+              <div>{forecast.caveat}</div>
             </div>
           </div>
         )}
