@@ -13,6 +13,8 @@ import {
 import {
   decideApproval,
   listApprovals,
+  listBusinessMessages,
+  runAutonomousCollectionSweep,
   sendCollectionWhatsAppMessage,
 } from '../services/messaging.service.js';
 import {
@@ -155,8 +157,33 @@ receivableRoutes.post(
 );
 
 receivableRoutes.get('/:businessId/collections', requireBusinessAccess(), async (c) => {
-  const priorities = await calculateCollectionPriorities(c.get('businessId'));
-  return c.json({ queue: priorities });
+  const [priorities, messages, approvals] = await Promise.all([
+    calculateCollectionPriorities(c.get('businessId')),
+    listBusinessMessages(c.get('businessId'), 40),
+    listApprovals(c.get('businessId')),
+  ]);
+  return c.json({ queue: priorities, messages, approvals });
+});
+
+receivableRoutes.post(
+  '/:businessId/collections/sweep',
+  requireBusinessAccess(['owner', 'operator']),
+  async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { maxMessages?: number };
+    const result = await runAutonomousCollectionSweep({
+      businessId: c.get('businessId'),
+      actorId: c.get('user').id,
+      actorType: c.get('businessRole') === 'owner' ? 'owner' : 'operator',
+      maxMessages: typeof body.maxMessages === 'number' ? body.maxMessages : 10,
+    });
+    return c.json(result);
+  },
+);
+
+receivableRoutes.get('/:businessId/messages', requireBusinessAccess(), async (c) => {
+  const limit = Number(c.req.query('limit') ?? '40');
+  const messages = await listBusinessMessages(c.get('businessId'), Number.isFinite(limit) ? limit : 40);
+  return c.json({ messages });
 });
 
 receivableRoutes.get('/:businessId/approvals', requireBusinessAccess(), async (c) => {

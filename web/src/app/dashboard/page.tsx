@@ -121,6 +121,35 @@ interface PermissionRow {
   grant_tx_hash?: string | null;
 }
 
+interface DebtorMessageRow {
+  id: string;
+  receivable_id: string | null;
+  debtor_name: string | null;
+  debtor_phone: string | null;
+  direction: 'inbound' | 'outbound';
+  content: string;
+  delivery_status: string;
+  sent_at: string;
+  detected_intent?: string | null;
+  receivable_status?: string | null;
+}
+
+interface ApprovalRow {
+  id: string;
+  action_type: string;
+  reason: string;
+  status: string;
+  action_payload_json: Record<string, unknown>;
+  created_at: string;
+}
+
+interface PolicyRow {
+  id: string;
+  policy_type: 'collection' | 'arrangement' | 'treasury_conversion' | 'communication';
+  version: number;
+  configuration_json: Record<string, unknown>;
+}
+
 function formatMinor(minorStr: string, denom: 'NGN' | 'USD') {
   const num = Number(minorStr) / 100;
   const sym = denom === 'NGN' ? '₦' : '$';
@@ -157,8 +186,35 @@ function DashboardContent() {
   const [forecast, setForecast] = useState<ForecastBriefing | null>(null);
   const [auditEvents, setAuditEvents] = useState<AuditRow[]>([]);
   const [permissions, setPermissions] = useState<PermissionRow[]>([]);
+  const [messages, setMessages] = useState<DebtorMessageRow[]>([]);
+  const [approvals, setApprovals] = useState<ApprovalRow[]>([]);
+  const [policies, setPolicies] = useState<PolicyRow[]>([]);
   const [horizon, setHorizon] = useState<'today' | '7d' | '30d' | '90d'>('30d');
   const [scenario, setScenario] = useState<'conservative' | 'expected' | 'optimistic'>('expected');
+
+  // Collections Sweep & Approvals state
+  const [sweepBusy, setSweepBusy] = useState(false);
+  const [lastSweep, setLastSweep] = useState<{
+    evaluated: number;
+    sent: Array<{ receivableId: string; debtorName: string }>;
+    skipped: Array<{ receivableId: string; debtorName: string; reason: string }>;
+  } | null>(null);
+
+  // Outlook Obligation & Owner Draw Affordability state
+  const [oblDesc, setOblDesc] = useState('');
+  const [oblAmount, setOblAmount] = useState('');
+  const [oblDueDate, setOblDueDate] = useState('2026-12-20');
+  const [proposedDraw, setProposedDraw] = useState('');
+
+  // Policy Editor state (loaded from active versioned policies)
+  const [polMaxReminders, setPolMaxReminders] = useState(5);
+  const [polCooldownHrs, setPolCooldownHrs] = useState(48);
+  const [polQuietStart, setPolQuietStart] = useState(21);
+  const [polQuietEnd, setPolQuietEnd] = useState(8);
+  const [polMaxExtDays, setPolMaxExtDays] = useState(14);
+  const [polAllowInstalments, setPolAllowInstalments] = useState(true);
+  const [polAutoConvert, setPolAutoConvert] = useState(false);
+  const [polSaving, setPolSaving] = useState(false);
 
   // Receivable creation + CSV preview
   const [showAddRecv, setShowAddRecv] = useState(false);
@@ -197,27 +253,59 @@ function DashboardContent() {
   const loadWorkspaceData = useCallback(
     async (bizId: string, h = horizon, s = scenario) => {
       try {
-        const [recvRes, prioRes, fcRes, actRes, permRes, trSettled] = await Promise.all([
-          apiRequest<{ receivables: ReceivableRow[] }>(`/api/v1/businesses/${bizId}/receivables`),
-          apiRequest<{ priorities: PriorityRow[] }>(`/api/v1/businesses/${bizId}/priority`),
-          apiRequest<{ forecast: ForecastBriefing }>(
-            `/api/v1/businesses/${bizId}/forecast?horizon=${h}&scenario=${s}`,
-          ),
-          apiRequest<{ events: AuditRow[] }>(`/api/v1/businesses/${bizId}/activity?limit=30`),
-          apiRequest<{ permissions: PermissionRow[] }>(
-            `/api/v1/businesses/${bizId}/wallet/permissions`,
-          ),
-          apiRequest<{ treasury: TreasuryOverview }>(`/api/v1/businesses/${bizId}/treasury`)
-            .then((r) => r.treasury)
-            .catch(() => null),
-        ]);
+        const [recvRes, prioRes, fcRes, actRes, permRes, trSettled, colSettled, polSettled] =
+          await Promise.all([
+            apiRequest<{ receivables: ReceivableRow[] }>(`/api/v1/businesses/${bizId}/receivables`),
+            apiRequest<{ priorities: PriorityRow[] }>(`/api/v1/businesses/${bizId}/priority`),
+            apiRequest<{ forecast: ForecastBriefing }>(
+              `/api/v1/businesses/${bizId}/forecast?horizon=${h}&scenario=${s}`,
+            ),
+            apiRequest<{ events: AuditRow[] }>(`/api/v1/businesses/${bizId}/activity?limit=30`),
+            apiRequest<{ permissions: PermissionRow[] }>(
+              `/api/v1/businesses/${bizId}/wallet/permissions`,
+            ),
+            apiRequest<{ treasury: TreasuryOverview }>(`/api/v1/businesses/${bizId}/treasury`)
+              .then((r) => r.treasury)
+              .catch(() => null),
+            apiRequest<{
+              messages?: DebtorMessageRow[];
+              approvals?: ApprovalRow[];
+            }>(`/api/v1/businesses/${bizId}/collections`).catch(() => null),
+            apiRequest<{ policies: PolicyRow[] }>(`/api/v1/businesses/${bizId}/policies`).catch(
+              () => null,
+            ),
+          ]);
         setReceivables(recvRes.receivables);
         setPriorities(prioRes.priorities);
         setForecast(fcRes.forecast);
         setAuditEvents(actRes.events);
         setPermissions(permRes.permissions);
-        if (trSettled) {
-          setTreasury(trSettled);
+        if (trSettled) setTreasury(trSettled);
+        if (colSettled) {
+          setMessages(colSettled.messages ?? []);
+          setApprovals(colSettled.approvals ?? []);
+        }
+        if (polSettled?.policies) {
+          setPolicies(polSettled.policies);
+          const colP = polSettled.policies.find((p) => p.policy_type === 'collection')?.configuration_json;
+          const commP = polSettled.policies.find((p) => p.policy_type === 'communication')?.configuration_json;
+          const arrP = polSettled.policies.find((p) => p.policy_type === 'arrangement')?.configuration_json;
+          const trP = polSettled.policies.find((p) => p.policy_type === 'treasury_conversion')?.configuration_json;
+          if (colP) {
+            if (typeof colP.maxRemindersPerReceivable === 'number') setPolMaxReminders(colP.maxRemindersPerReceivable);
+            if (typeof colP.minHoursBetweenReminders === 'number') setPolCooldownHrs(colP.minHoursBetweenReminders);
+          }
+          if (commP) {
+            if (typeof commP.quietHoursStartHour === 'number') setPolQuietStart(commP.quietHoursStartHour);
+            if (typeof commP.quietHoursEndHour === 'number') setPolQuietEnd(commP.quietHoursEndHour);
+          }
+          if (arrP) {
+            if (typeof arrP.maxExtensionDays === 'number') setPolMaxExtDays(arrP.maxExtensionDays);
+            if (typeof arrP.allowAutonomousInstalments === 'boolean') setPolAllowInstalments(arrP.allowAutonomousInstalments);
+          }
+          if (trP && typeof trP.autoConvertOnCollection === 'boolean') {
+            setPolAutoConvert(trP.autoConvertOnCollection);
+          }
         }
       } catch (err) {
         setNotice({
@@ -469,6 +557,123 @@ function DashboardContent() {
       await loadWorkspaceData(activeBiz.id);
     } catch (err) {
       setNotice({ kind: 'err', text: err instanceof Error ? err.message : 'Revoke failed' });
+    }
+  }
+
+  async function handleRunSweep() {
+    if (!activeBiz) return;
+    setSweepBusy(true);
+    setNotice(null);
+    try {
+      const res = await apiRequest<{
+        evaluated: number;
+        sent: Array<{ receivableId: string; debtorName: string }>;
+        skipped: Array<{ receivableId: string; debtorName: string; reason: string }>;
+      }>(`/api/v1/businesses/${activeBiz.id}/collections/sweep`, {
+        method: 'POST',
+        body: { maxMessages: 10 },
+      });
+      setLastSweep(res);
+      setNotice({
+        kind: 'ok',
+        text: `Collection sweep finished: ${res.sent.length} WhatsApp reminder(s) sent, ${res.skipped.length} skipped by policy.`,
+      });
+      await loadWorkspaceData(activeBiz.id);
+    } catch (err) {
+      setNotice({ kind: 'err', text: err instanceof Error ? err.message : 'Collection sweep failed' });
+    } finally {
+      setSweepBusy(false);
+    }
+  }
+
+  async function handleDecideApproval(approvalId: string, decision: 'approved' | 'rejected') {
+    if (!activeBiz) return;
+    try {
+      await apiRequest(`/api/v1/businesses/${activeBiz.id}/approvals/${approvalId}/decide`, {
+        method: 'POST',
+        body: { decision },
+      });
+      setNotice({
+        kind: 'ok',
+        text: decision === 'approved' ? 'Escalated request approved.' : 'Escalated request rejected.',
+      });
+      await loadWorkspaceData(activeBiz.id);
+    } catch (err) {
+      setNotice({ kind: 'err', text: err instanceof Error ? err.message : 'Decision failed' });
+    }
+  }
+
+  async function handleCreateObligation(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeBiz || !oblDesc.trim() || !oblAmount.trim()) return;
+    try {
+      await apiRequest(`/api/v1/businesses/${activeBiz.id}/obligations`, {
+        method: 'POST',
+        body: {
+          description: oblDesc.trim(),
+          amount: oblAmount.trim(),
+          denomination: activeBiz.operating_denomination,
+          dueDate: oblDueDate,
+        },
+      });
+      setOblDesc('');
+      setOblAmount('');
+      setNotice({ kind: 'ok', text: 'Business obligation recorded and reflected in your outlook.' });
+      await loadWorkspaceData(activeBiz.id);
+    } catch (err) {
+      setNotice({ kind: 'err', text: err instanceof Error ? err.message : 'Failed to record obligation' });
+    }
+  }
+
+  async function handleSavePolicies(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeBiz) return;
+    setPolSaving(true);
+    try {
+      const colCfg = policies.find((p) => p.policy_type === 'collection')?.configuration_json ?? {};
+      const commCfg = policies.find((p) => p.policy_type === 'communication')?.configuration_json ?? {};
+      const arrCfg = policies.find((p) => p.policy_type === 'arrangement')?.configuration_json ?? {};
+      const trCfg = policies.find((p) => p.policy_type === 'treasury_conversion')?.configuration_json ?? {};
+
+      await Promise.all([
+        apiRequest(`/api/v1/businesses/${activeBiz.id}/policies/collection`, {
+          method: 'PATCH',
+          body: {
+            ...colCfg,
+            maxRemindersPerReceivable: Number(polMaxReminders),
+            minHoursBetweenReminders: Number(polCooldownHrs),
+          },
+        }),
+        apiRequest(`/api/v1/businesses/${activeBiz.id}/policies/communication`, {
+          method: 'PATCH',
+          body: {
+            ...commCfg,
+            quietHoursStartHour: Number(polQuietStart),
+            quietHoursEndHour: Number(polQuietEnd),
+          },
+        }),
+        apiRequest(`/api/v1/businesses/${activeBiz.id}/policies/arrangement`, {
+          method: 'PATCH',
+          body: {
+            ...arrCfg,
+            maxExtensionDays: Number(polMaxExtDays),
+            allowAutonomousInstalments: polAllowInstalments,
+          },
+        }),
+        apiRequest(`/api/v1/businesses/${activeBiz.id}/policies/treasury_conversion`, {
+          method: 'PATCH',
+          body: {
+            ...trCfg,
+            autoConvertOnCollection: polAutoConvert,
+          },
+        }),
+      ]);
+      setNotice({ kind: 'ok', text: 'Collection and treasury policies saved as new active versions.' });
+      await loadWorkspaceData(activeBiz.id);
+    } catch (err) {
+      setNotice({ kind: 'err', text: err instanceof Error ? err.message : 'Failed to save policies' });
+    } finally {
+      setPolSaving(false);
     }
   }
 
@@ -1026,6 +1231,226 @@ function DashboardContent() {
           </div>
         )}
 
+        {/* ==================== COLLECTIONS TAB ==================== */}
+        {activeTab === 'collections' && (
+          <div className="space-y-6">
+            <div className="grid lg:grid-cols-12 gap-6 items-start">
+              {/* Autonomous Follow-Up Sweep Receipt */}
+              <div className="lg:col-span-5 min-w-0">
+                <ReceiptCard
+                  variant="dark"
+                  top={
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[13px] font-medium text-[#D7FF32]">
+                          Autonomous Debtor Outreach
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#F5F4EE]/12 font-mono-tabular text-[11px]">
+                          {priorities.length} open
+                        </span>
+                      </div>
+                      <h2 className="text-[20px] font-semibold tracking-[-0.025em]">
+                        Policy-Checked WhatsApp Sweep
+                      </h2>
+                      <p className="text-[13.5px] leading-relaxed text-[#F5F4EE]/72">
+                        Evaluates open and overdue receivables in priority order, sends polite
+                        WhatsApp reminders with fixed Celo payment links, and automatically skips
+                        disputed, opted-out, quiet-hour, or promised accounts.
+                      </p>
+
+                      {lastSweep && (
+                        <div className="rounded-2xl bg-[#1A1D1A] border border-[#F5F4EE]/12 p-3.5 space-y-2 text-[12.5px]">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#F5F4EE]/70">Last sweep</span>
+                            <span className="font-mono-tabular text-[#D7FF32]">
+                              {lastSweep.sent.length} sent · {lastSweep.skipped.length} skipped
+                            </span>
+                          </div>
+                          {lastSweep.skipped.slice(0, 4).map((s) => (
+                            <div key={s.receivableId} className="text-[#F5F4EE]/65 break-words">
+                              • {s.debtorName}: {s.reason}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  }
+                  bottom={
+                    <button
+                      type="button"
+                      disabled={sweepBusy || activeBiz.agent_paused}
+                      onClick={handleRunSweep}
+                      className="w-full rounded-full bg-[#D7FF32] text-[#0A0B0A] py-3 px-5 text-[13.5px] font-semibold disabled:opacity-45"
+                    >
+                      {activeBiz.agent_paused
+                        ? 'Agent Paused (Resume in Settings)'
+                        : sweepBusy
+                          ? 'Running WhatsApp Sweep...'
+                          : 'Run Collection Sweep Now'}
+                    </button>
+                  }
+                />
+              </div>
+
+              {/* Pending Owner Approvals Queue Receipt */}
+              <div className="lg:col-span-7 min-w-0">
+                <ReceiptCard
+                  top={
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <h2 className="text-[17px] font-semibold tracking-[-0.02em]">
+                            Owner Approvals & Escalations
+                          </h2>
+                          <p className="text-[12.5px] text-[#5C615B]">
+                            Disputes, discounts, and out-of-policy debtor requests stop here
+                          </p>
+                        </div>
+                        <span className="px-3 py-1 rounded-full bg-[#F0EFEA] font-mono-tabular text-[11.5px] font-medium shrink-0">
+                          {approvals.filter((a) => a.status === 'pending').length} pending
+                        </span>
+                      </div>
+
+                      {approvals.length === 0 ? (
+                        <div className="py-8 text-center text-[13.5px] text-[#5C615B]">
+                          No escalated debtor requests right now. Routine follow-ups stay inside
+                          your approved rules.
+                        </div>
+                      ) : (
+                        <div className="divide-y divide-[#0A0B0A]/8">
+                          {approvals.slice(0, 8).map((ap) => (
+                            <div key={ap.id} className="py-3.5 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-mono-tabular text-[12px] font-semibold uppercase tracking-[0.04em] text-[#0A0B0A]">
+                                  {ap.action_type.replace(/_/g, ' ')}
+                                </span>
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium capitalize ${
+                                    ap.status === 'pending'
+                                      ? 'bg-[#9A6700]/12 text-[#9A6700]'
+                                      : ap.status === 'approved'
+                                        ? 'bg-[#146C43]/12 text-[#146C43]'
+                                        : 'bg-[#B42318]/12 text-[#B42318]'
+                                  }`}
+                                >
+                                  {ap.status}
+                                </span>
+                              </div>
+                              <p className="text-[13.5px] text-[#5C615B] leading-relaxed">
+                                {ap.reason}
+                              </p>
+                              {typeof ap.action_payload_json?.debtorMessage === 'string' && (
+                                <div className="rounded-xl bg-[#F5F4EE] px-3.5 py-2 text-[12.5px] text-[#0A0B0A]">
+                                  “{ap.action_payload_json.debtorMessage}”
+                                </div>
+                              )}
+                              {ap.status === 'pending' && (
+                                <div className="pt-1 flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDecideApproval(ap.id, 'approved')}
+                                    className="px-4 py-1.5 rounded-full bg-[#0A0B0A] text-[#D7FF32] text-[12px] font-semibold"
+                                  >
+                                    Approve
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDecideApproval(ap.id, 'rejected')}
+                                    className="px-4 py-1.5 rounded-full border border-[#0A0B0A]/18 text-[12px] font-medium hover:border-[#B42318] hover:text-[#B42318] transition-colors"
+                                  >
+                                    Reject
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  }
+                  bottom={
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-[#5C615B]">
+                      <span>Disputed invoices pause automatically until resolved</span>
+                      <span>Owner authority enforced</span>
+                    </div>
+                  }
+                />
+              </div>
+            </div>
+
+            {/* Live Two-Way Debtor WhatsApp Conversation Feed */}
+            <ReceiptCard
+              top={
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-[17px] font-semibold tracking-[-0.02em]">
+                        Debtor WhatsApp Conversations
+                      </h2>
+                      <p className="text-[12.5px] text-[#5C615B]">
+                        Every reminder Veyra sent and every live debtor reply with detected intent
+                      </p>
+                    </div>
+                    <span className="px-3 py-1 rounded-full bg-[#F0EFEA] font-mono-tabular text-[11.5px] font-medium shrink-0">
+                      {messages.length} message{messages.length === 1 ? '' : 's'}
+                    </span>
+                  </div>
+
+                  {messages.length === 0 ? (
+                    <div className="py-10 text-center space-y-2">
+                      <div className="text-[14.5px] font-medium">No debtor messages yet</div>
+                      <p className="text-[13px] text-[#5C615B] max-w-md mx-auto">
+                        Add a receivable with a debtor WhatsApp number and tap “Run Collection Sweep
+                        Now” or click “WhatsApp” on any invoice to start live two-way recovery.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#0A0B0A]/8">
+                      {messages.map((m) => (
+                        <div key={m.id} className="py-4 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-[14px] text-[#0A0B0A]">
+                                {m.debtor_name ?? 'Debtor'}
+                              </span>
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
+                                  m.direction === 'outbound'
+                                    ? 'bg-[#0A0B0A] text-[#D7FF32]'
+                                    : 'bg-[#F0EFEA] text-[#0A0B0A]'
+                                }`}
+                              >
+                                {m.direction === 'outbound' ? 'Veyra → Debtor' : 'Debtor → Veyra'}
+                              </span>
+                              {m.detected_intent && (
+                                <span className="px-2.5 py-0.5 rounded-full bg-[#146C43]/10 text-[#146C43] font-mono-tabular text-[11px] font-medium">
+                                  {m.detected_intent.replace(/_/g, ' ')}
+                                </span>
+                              )}
+                            </div>
+                            <span className="font-mono-tabular text-[11.5px] text-[#7B807A]">
+                              {new Date(m.sent_at).toLocaleString()}
+                            </span>
+                          </div>
+                          <p className="text-[13.5px] text-[#5C615B] leading-relaxed whitespace-pre-wrap break-words">
+                            {m.content}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              }
+              bottom={
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-[#5C615B]">
+                  <span>WhatsApp Business Cloud API · Two-way live routing</span>
+                  <span>Replies with a Celo tx hash verify on-chain automatically</span>
+                </div>
+              }
+            />
+          </div>
+        )}
+
         {/* ==================== TREASURY TAB ==================== */}
         {activeTab === 'treasury' && (
           <div className="grid lg:grid-cols-12 gap-6 items-start">
@@ -1321,6 +1746,118 @@ function DashboardContent() {
               <AlertTriangle className="w-4 h-4 text-[#9A6700] shrink-0 mt-0.5" />
               <div>{forecast.caveat}</div>
             </div>
+
+            {/* Record Business Obligation + Owner Draw Affordability Check */}
+            <div className="grid lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-6 min-w-0">
+                <form onSubmit={handleCreateObligation}>
+                  <ReceiptCard
+                    top={
+                      <div className="space-y-4">
+                        <div>
+                          <h2 className="text-[16px] font-semibold">Record Business Obligation</h2>
+                          <p className="text-[12.5px] text-[#5C615B]">
+                            Log upcoming supplier bills, payroll, or rent to sharpen your net runway
+                          </p>
+                        </div>
+                        <div className="space-y-3">
+                          <input
+                            required
+                            value={oblDesc}
+                            onChange={(e) => setOblDesc(e.target.value)}
+                            placeholder="Description (e.g. Monthly supplier restock)"
+                            className="w-full min-w-0 rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2.5 text-[13.5px]"
+                          />
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <input
+                              required
+                              value={oblAmount}
+                              onChange={(e) => setOblAmount(e.target.value)}
+                              placeholder={`Amount (${activeBiz.operating_denomination})`}
+                              className="w-full min-w-0 rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2.5 font-mono-tabular text-[13.5px]"
+                            />
+                            <input
+                              required
+                              type="date"
+                              value={oblDueDate}
+                              onChange={(e) => setOblDueDate(e.target.value)}
+                              className="w-full min-w-0 rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2.5 font-mono-tabular text-[13.5px]"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    }
+                    bottom={
+                      <button
+                        type="submit"
+                        className="w-full rounded-full bg-[#0A0B0A] text-[#D7FF32] py-2.5 px-5 text-[13.5px] font-semibold"
+                      >
+                        Add Obligation to Outlook
+                      </button>
+                    }
+                  />
+                </form>
+              </div>
+
+              <div className="lg:col-span-6 min-w-0">
+                {(() => {
+                  const verifiedCash = Number(
+                    String(forecast.verifiedTreasuryBalances.operatingAssetVerified).replace(/,/g, ''),
+                  );
+                  const obligationsNum = Number(
+                    String(forecast.recordedObligationsInHorizon).replace(/,/g, ''),
+                  );
+                  const drawNum = Number(proposedDraw.replace(/,/g, ''));
+                  const availableAfterObligations = Math.max(0, verifiedCash - obligationsNum);
+                  const hasDraw = Number.isFinite(drawNum) && drawNum > 0;
+                  const affordableFromVerified = hasDraw && drawNum <= availableAfterObligations;
+                  return (
+                    <ReceiptCard
+                      variant="dark"
+                      top={
+                        <div className="space-y-4">
+                          <div>
+                            <div className="text-[12.5px] font-medium text-[#D7FF32]">
+                              Owner Draw Affordability Check
+                            </div>
+                            <h2 className="mt-1 text-[17px] font-semibold">
+                              Can the business afford a salary or draw?
+                            </h2>
+                          </div>
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={proposedDraw}
+                            onChange={(e) => setProposedDraw(e.target.value)}
+                            placeholder={`Proposed owner draw in ${activeBiz.operating_denomination}`}
+                            className="w-full min-w-0 rounded-xl bg-[#1A1D1A] border border-[#F5F4EE]/16 focus:border-[#D7FF32] focus:outline-none px-4 py-2.5 font-mono-tabular text-[15px] text-[#F5F4EE]"
+                          />
+                          {hasDraw && (
+                            <div
+                              className={`rounded-xl px-4 py-3 text-[13px] leading-relaxed ${
+                                affordableFromVerified
+                                  ? 'bg-[#146C43]/25 text-[#D7FF32]'
+                                  : 'bg-[#B42318]/25 text-[#F5F4EE]'
+                              }`}
+                            >
+                              {affordableFromVerified
+                                ? `Affordable from verified cash alone. After recorded obligations (${denomSymbol}${formatAmount(String(obligationsNum), 2)}), ${denomSymbol}${formatAmount(String(availableAfterObligations - drawNum), 2)} remains in business treasury.`
+                                : `Not covered by verified cash after obligations (${denomSymbol}${formatAmount(String(availableAfterObligations), 2)} free). Wait for verified settlements before taking this draw.`}
+                            </div>
+                          )}
+                        </div>
+                      }
+                      bottom={
+                        <span className="text-[12px] text-[#F5F4EE]/65">
+                          Business treasury funds remain strictly separate from personal funds.
+                        </span>
+                      }
+                    />
+                  );
+                })()}
+              </div>
+            </div>
           </div>
         )}
 
@@ -1445,6 +1982,116 @@ function DashboardContent() {
                 </div>
               }
             />
+
+            {/* Editable Collection & Treasury Policy Guardrails */}
+            <form onSubmit={handleSavePolicies}>
+              <ReceiptCard
+                top={
+                  <div className="space-y-5">
+                    <div>
+                      <h2 className="text-[16px] font-semibold">
+                        Collection & Treasury Policy Guardrails
+                      </h2>
+                      <p className="text-[12.5px] text-[#5C615B]">
+                        Veyra enforces these exact rules before messaging any debtor or converting
+                        collected funds
+                      </p>
+                    </div>
+                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 text-[13px]">
+                      <label className="space-y-1.5 block">
+                        <span className="text-[#5C615B]">Max reminders per invoice</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={15}
+                          value={polMaxReminders}
+                          onChange={(e) => setPolMaxReminders(Number(e.target.value))}
+                          className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
+                        />
+                      </label>
+                      <label className="space-y-1.5 block">
+                        <span className="text-[#5C615B]">Min hours between reminders</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={336}
+                          value={polCooldownHrs}
+                          onChange={(e) => setPolCooldownHrs(Number(e.target.value))}
+                          className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
+                        />
+                      </label>
+                      <label className="space-y-1.5 block">
+                        <span className="text-[#5C615B]">Max autonomous extension (days)</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={60}
+                          value={polMaxExtDays}
+                          onChange={(e) => setPolMaxExtDays(Number(e.target.value))}
+                          className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
+                        />
+                      </label>
+                      <label className="space-y-1.5 block">
+                        <span className="text-[#5C615B]">Quiet hours start (0–23h)</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={23}
+                          value={polQuietStart}
+                          onChange={(e) => setPolQuietStart(Number(e.target.value))}
+                          className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
+                        />
+                      </label>
+                      <label className="space-y-1.5 block">
+                        <span className="text-[#5C615B]">Quiet hours end (0–23h)</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={23}
+                          value={polQuietEnd}
+                          onChange={(e) => setPolQuietEnd(Number(e.target.value))}
+                          className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
+                        />
+                      </label>
+                      <div className="space-y-2.5 pt-1">
+                        <label className="flex items-center gap-2.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={polAllowInstalments}
+                            onChange={(e) => setPolAllowInstalments(e.target.checked)}
+                            className="w-4 h-4 accent-[#0A0B0A]"
+                          />
+                          <span className="text-[#0A0B0A]">Allow partial instalment plans</span>
+                        </label>
+                        <label className="flex items-center gap-2.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={polAutoConvert}
+                            onChange={(e) => setPolAutoConvert(e.target.checked)}
+                            className="w-4 h-4 accent-[#0A0B0A]"
+                          />
+                          <span className="text-[#0A0B0A]">Auto-convert USD₮ → cNGN on settle</span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                }
+                bottom={
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-[12.5px] text-[#5C615B]">
+                      Discounts & disputes always require explicit owner approval
+                    </span>
+                    <button
+                      type="submit"
+                      disabled={polSaving}
+                      className="rounded-full bg-[#0A0B0A] text-[#D7FF32] px-5 py-2 text-[13px] font-semibold disabled:opacity-50"
+                    >
+                      {polSaving ? 'Saving...' : 'Save Policy Version'}
+                    </button>
+                  </div>
+                }
+              />
+            </form>
 
             <div className="grid md:grid-cols-2 gap-6">
               <ReceiptCard

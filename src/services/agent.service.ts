@@ -8,7 +8,12 @@ import { listAuditEvents } from './audit.service.js';
 import { findOwnerByWhatsAppPhone } from './auth.service.js';
 import { getBusinessById, setBusinessAgentPaused } from './business.service.js';
 import { getCashflowBriefing, type ForecastHorizon, type ForecastScenario } from './forecast.service.js';
-import { handleInboundDebtorWhatsApp, sendCollectionWhatsAppMessage } from './messaging.service.js';
+import {
+  handleInboundDebtorWhatsApp,
+  listApprovals,
+  runAutonomousCollectionSweep,
+  sendCollectionWhatsAppMessage,
+} from './messaging.service.js';
 import { createPaymentRequest } from './payment.service.js';
 import {
   calculateCollectionPriorities,
@@ -131,6 +136,28 @@ const OWNER_AGENT_TOOLS: LlmToolDefinition[] = [
           customNote: { type: 'string' },
         },
       },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'run_collection_sweep',
+      description:
+        'Run an autonomous policy-checked collection sweep across all eligible open or overdue receivables, sending WhatsApp reminders with payment links and skipping disputed, opted-out, or future-promised accounts.',
+      parameters: {
+        type: 'object',
+        properties: {
+          maxMessages: { type: 'number', description: 'Maximum reminders to send in this sweep (default 10)' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_pending_approvals',
+      description: 'List pending owner approvals escalated from debtor replies (disputes, out-of-policy extensions, discount requests).',
+      parameters: { type: 'object', properties: {} },
     },
   },
   {
@@ -299,6 +326,17 @@ async function executeOwnerTool(
         actorType: 'owner',
         customNote: typeof args.customNote === 'string' ? args.customNote : undefined,
       });
+
+    case 'run_collection_sweep':
+      return runAutonomousCollectionSweep({
+        businessId,
+        actorId: userId,
+        actorType: 'owner',
+        maxMessages: typeof args.maxMessages === 'number' ? args.maxMessages : 10,
+      });
+
+    case 'list_pending_approvals':
+      return listApprovals(businessId, 'pending');
 
     case 'get_business_treasury_balances': {
       const ov = await getBusinessTreasuryOverview(businessId);

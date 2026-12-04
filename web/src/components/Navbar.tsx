@@ -32,6 +32,7 @@ const LANDING_LINKS = [
 const DASHBOARD_TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'receivables', label: 'Receivables' },
+  { id: 'collections', label: 'Collections' },
   { id: 'treasury', label: 'Treasury' },
   { id: 'outlook', label: 'Outlook' },
   { id: 'activity', label: 'Activity' },
