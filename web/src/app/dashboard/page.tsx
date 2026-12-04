@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { VeyraMascot } from '@/components/VeyraMascot';
+import { ReceiptCard, ReceiptQrGraphic } from '@/components/ReceiptCard';
 import { apiRequest, getStoredAuthToken, setStoredAuthToken } from '@/lib/api';
 
 interface BusinessRow {
@@ -175,7 +176,7 @@ export default function DashboardPage() {
     policyDecision: { decision: string; explanation: string };
   } | null>(null);
 
-  // Payment link popup
+  // Payment link drawer
   const [generatedLink, setGeneratedLink] = useState<{
     reference: string;
     amount: string;
@@ -348,7 +349,7 @@ export default function DashboardPage() {
     } catch (err) {
       setNotice({
         kind: 'err',
-        text: err instanceof Error ? err.message : 'Failed to generate payment request',
+        text: err instanceof Error ? err.message : 'Failed to generate payment link',
       });
     }
   }
@@ -362,7 +363,7 @@ export default function DashboardPage() {
       );
       setNotice({
         kind: 'ok',
-        text: `WhatsApp payment request sent live (${res.providerMessageId}).`,
+        text: `WhatsApp payment request delivered (${res.providerMessageId}).`,
       });
       await loadWorkspaceData(activeBiz.id);
     } catch (err) {
@@ -453,19 +454,18 @@ export default function DashboardPage() {
       <div className="min-h-screen bg-[#F5F4EE] flex items-center justify-center">
         <div className="text-center space-y-4">
           <VeyraMascot reaction="curious" size={88} className="mx-auto" />
-          <div className="font-mono-tabular text-[13px] text-[#5C615B]">
-            Loading live business workspace...
-          </div>
+          <div className="text-[13.5px] text-[#5C615B]">Loading your business workspace...</div>
         </div>
       </div>
     );
   }
 
   const denomSymbol = activeBiz.operating_denomination === 'NGN' ? '₦' : '$';
+  const defaultAsset = activeBiz.operating_denomination === 'NGN' ? 'cNGN' : 'USD₮';
 
   return (
     <div className="min-h-screen bg-[#F5F4EE] text-[#0A0B0A]">
-      {/* Exact same sticky morphing navigation system — NO desktop sidebar */}
+      {/* Exact same sticky morphing navigation — NO desktop sidebar */}
       <Navbar
         mode="dashboard"
         dashboard={{
@@ -487,16 +487,22 @@ export default function DashboardPage() {
         {/* Contextual Page Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#0A0B0A]/10">
           <div>
-            <div className="flex items-center gap-2.5 font-mono-tabular text-[11.5px] uppercase tracking-[0.12em] text-[#5C615B]">
-              <span>{activeBiz.name}</span>
+            <div className="flex items-center gap-2.5 text-[12.5px] text-[#5C615B]">
+              <span className="font-medium text-[#0A0B0A]">{activeBiz.name}</span>
               <span>·</span>
-              <span>{activeBiz.operating_denomination}</span>
+              <span className="font-mono-tabular">{activeBiz.operating_denomination}</span>
               <span>·</span>
-              <span className={activeBiz.agent_paused ? 'text-[#B42318]' : 'text-[#146C43]'}>
-                {activeBiz.agent_paused ? 'Agent Paused' : 'Bounded Autonomy Active'}
+              <span
+                className={
+                  activeBiz.agent_paused
+                    ? 'text-[#B42318] font-medium'
+                    : 'text-[#146C43] font-medium'
+                }
+              >
+                {activeBiz.agent_paused ? 'Agent Paused' : 'Active within policy'}
               </span>
             </div>
-            <h1 className="mt-2 text-[32px] sm:text-[40px] font-semibold tracking-[-0.035em] leading-none capitalize">
+            <h1 className="mt-2 text-[34px] sm:text-[42px] font-semibold tracking-[-0.038em] leading-none capitalize">
               {activeTab === 'outlook' ? 'Financial Outlook' : activeTab}
             </h1>
           </div>
@@ -508,7 +514,7 @@ export default function DashboardPage() {
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-medium bg-white border border-[#0A0B0A]/14 hover:border-[#0A0B0A] transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              Refresh live data
+              Refresh
             </button>
             <button
               type="button"
@@ -516,7 +522,7 @@ export default function DashboardPage() {
                 setActiveTab('receivables');
                 setShowAddRecv(true);
               }}
-              className="veyra-connect-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-medium bg-[#0A0B0A] text-[#F5F4EE]"
+              className="veyra-connect-btn inline-flex items-center gap-1.5 px-5 py-2 rounded-full text-[13px] font-medium bg-[#0A0B0A] text-[#F5F4EE]"
             >
               <Plus className="w-4 h-4 text-[#D7FF32]" />
               Add receivable
@@ -527,7 +533,7 @@ export default function DashboardPage() {
         {/* Status banner */}
         {notice && (
           <div
-            className={`px-4 py-3 border flex items-center justify-between text-[13.5px] ${
+            className={`rounded-2xl px-5 py-3.5 border flex items-center justify-between text-[13.5px] ${
               notice.kind === 'ok'
                 ? 'border-[#146C43]/30 bg-[#146C43]/[0.06] text-[#146C43]'
                 : 'border-[#B42318]/30 bg-[#B42318]/[0.06] text-[#B42318]'
@@ -544,230 +550,322 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* Fixed Payment Link Drawer Notice */}
+        {/* Fixed Payment Link Perforated Receipt Notice */}
         {generatedLink && (
-          <div className="bg-[#0A0B0A] text-[#F5F4EE] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <div className="font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-[#D7FF32]">
-                Fixed-Amount Celo Checkout Created
+          <ReceiptCard
+            variant="dark"
+            top={
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div className="text-[12.5px] font-medium text-[#D7FF32]">
+                    Pay Link Ready · Fixed Amount
+                  </div>
+                  <div className="mt-1 font-mono-tabular text-[22px] font-semibold">
+                    {generatedLink.amount} {generatedLink.token}
+                  </div>
+                  <div className="text-[13px] text-[#F5F4EE]/65 mt-0.5">
+                    Reference {generatedLink.reference} · Settles straight to your business wallet
+                  </div>
+                </div>
+                <ReceiptQrGraphic seed={generatedLink.reference} size={62} />
               </div>
-              <div className="mt-1 text-[14.5px]">
-                Reference <strong className="font-mono-tabular">{generatedLink.reference}</strong> ·{' '}
-                <span className="font-mono-tabular">
-                  {generatedLink.amount} {generatedLink.token}
+            }
+            bottom={
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-[12.5px] text-[#F5F4EE]/65">
+                  Share directly with debtor — no app install needed
                 </span>
+                <div className="flex items-center gap-2.5">
+                  <Link
+                    href={`/pay/${generatedLink.reference}`}
+                    target="_blank"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#D7FF32] text-[#0A0B0A] px-4 py-2 text-[13px] font-semibold"
+                  >
+                    Open Checkout <ArrowUpRight className="w-4 h-4" />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(
+                        `${window.location.origin}/pay/${generatedLink.reference}`,
+                      );
+                      setNotice({ kind: 'ok', text: 'Checkout URL copied to clipboard.' });
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#F5F4EE]/22 px-4 py-2 text-[13px]"
+                  >
+                    <Copy className="w-3.5 h-3.5" /> Copy link
+                  </button>
+                </div>
               </div>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <Link
-                href={`/pay/${generatedLink.reference}`}
-                target="_blank"
-                className="inline-flex items-center gap-1.5 bg-[#D7FF32] text-[#0A0B0A] px-4 py-2 text-[13px] font-semibold"
-              >
-                Open Checkout <ArrowUpRight className="w-4 h-4" />
-              </Link>
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(
-                    `${window.location.origin}/pay/${generatedLink.reference}`,
-                  );
-                  setNotice({ kind: 'ok', text: 'Checkout URL copied to clipboard.' });
-                }}
-                className="inline-flex items-center gap-1.5 border border-[#F5F4EE]/22 px-3 py-2 text-[13px]"
-              >
-                <Copy className="w-3.5 h-3.5" /> Copy link
-              </button>
-            </div>
-          </div>
+            }
+          />
         )}
 
         {/* ==================== OVERVIEW TAB ==================== */}
         {activeTab === 'overview' && (
           <div className="space-y-8">
-            {/* Primary Financial Position Strip — strictly separated by certainty */}
+            {/* 4 Perforated Financial Position Receipts */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              <div className="rounded-[22px] bg-white border border-[#0A0B0A]/12 p-6 shadow-[0_18px_40px_-28px_rgba(10,11,10,0.16)]">
-                <div className="text-[12px] text-[#5C615B]">
-                  Verified Available Treasury
-                </div>
-                <div className="mt-2.5 font-mono-tabular text-[28px] font-semibold tracking-[-0.03em]">
-                  {denomSymbol}
-                  {forecast?.verifiedTreasuryBalances.operatingAssetVerified ?? '0.00'}
-                </div>
-                <div className="mt-2 flex items-center gap-1.5 text-[12px] text-[#146C43] font-medium">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Verified on Celo · {treasury ? `${treasury.verifiedOnChainBalances.USDT.formatted} USD₮` : 'No wallet'}
-                </div>
-              </div>
+              <ReceiptCard
+                className="veyra-surface-hover"
+                top={
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[12.5px] text-[#5C615B]">Verified Treasury</span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#F0EFEA] font-mono-tabular text-[11px] font-medium">
+                        {defaultAsset}
+                      </span>
+                    </div>
+                    <div className="mt-3 font-mono-tabular text-[28px] font-semibold tracking-[-0.03em]">
+                      {denomSymbol}
+                      {forecast?.verifiedTreasuryBalances.operatingAssetVerified ?? '0.00'}
+                    </div>
+                  </div>
+                }
+                bottom={
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="inline-flex items-center gap-1.5 text-[#146C43] font-medium">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Verified on Celo
+                    </span>
+                    <span className="font-mono-tabular text-[#5C615B]">
+                      {treasury ? `${treasury.verifiedOnChainBalances.CELO.formatted.slice(0, 5)} CELO` : '—'}
+                    </span>
+                  </div>
+                }
+              />
 
-              <div className="rounded-[22px] bg-white border border-[#0A0B0A]/12 p-6 shadow-[0_18px_40px_-28px_rgba(10,11,10,0.12)]">
-                <div className="text-[12px] text-[#5C615B]">
-                  Unpaid Receivables
-                </div>
-                <div className="mt-2.5 font-mono-tabular text-[28px] font-semibold tracking-[-0.03em]">
-                  {denomSymbol}
-                  {forecast?.receivablesSummary.totalUnpaidOutstanding ?? '0.00'}
-                </div>
-                <div className="mt-2 text-[12px] text-[#5C615B]">
-                  Overdue: {denomSymbol}
-                  {forecast?.receivablesSummary.overdueUnpaid ?? '0.00'}
-                </div>
-              </div>
+              <ReceiptCard
+                className="veyra-surface-hover"
+                top={
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[12.5px] text-[#5C615B]">Unpaid Receivables</span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#F0EFEA] font-mono-tabular text-[11px] font-medium">
+                        Open
+                      </span>
+                    </div>
+                    <div className="mt-3 font-mono-tabular text-[28px] font-semibold tracking-[-0.03em]">
+                      {denomSymbol}
+                      {forecast?.receivablesSummary.totalUnpaidOutstanding ?? '0.00'}
+                    </div>
+                  </div>
+                }
+                bottom={
+                  <div className="flex items-center justify-between text-[12px] text-[#5C615B]">
+                    <span>Overdue</span>
+                    <span className="font-mono-tabular font-medium text-[#0A0B0A]">
+                      {denomSymbol}
+                      {forecast?.receivablesSummary.overdueUnpaid ?? '0.00'}
+                    </span>
+                  </div>
+                }
+              />
 
-              <div className="rounded-[22px] bg-white border border-[#0A0B0A]/12 p-6 shadow-[0_18px_40px_-28px_rgba(10,11,10,0.12)]">
-                <div className="text-[12px] text-[#5C615B]">
-                  Promised Inflows (Separate)
-                </div>
-                <div className="mt-2.5 font-mono-tabular text-[28px] font-semibold tracking-[-0.03em] text-[#9A6700]">
-                  {denomSymbol}
-                  {forecast?.receivablesSummary.promisedInflowsSeparate ?? '0.00'}
-                </div>
-                <div className="mt-2 flex items-center gap-1.5 text-[12px] text-[#9A6700]">
-                  <Clock className="w-3.5 h-3.5" />
-                  Commitments — not verified cash
-                </div>
-              </div>
+              <ReceiptCard
+                className="veyra-surface-hover"
+                top={
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[12.5px] text-[#5C615B]">Promised Inflows</span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#9A6700]/10 text-[#9A6700] text-[11px] font-medium">
+                        Not Cash
+                      </span>
+                    </div>
+                    <div className="mt-3 font-mono-tabular text-[28px] font-semibold tracking-[-0.03em] text-[#9A6700]">
+                      {denomSymbol}
+                      {forecast?.receivablesSummary.promisedInflowsSeparate ?? '0.00'}
+                    </div>
+                  </div>
+                }
+                bottom={
+                  <div className="flex items-center gap-1.5 text-[12px] text-[#9A6700]">
+                    <Clock className="w-3.5 h-3.5" />
+                    Tracked separately from treasury
+                  </div>
+                }
+              />
 
-              <div className="rounded-[22px] bg-white border border-[#0A0B0A]/12 p-6 shadow-[0_18px_40px_-28px_rgba(10,11,10,0.12)]">
-                <div className="text-[12px] text-[#5C615B]">
-                  Recorded Obligations (30d)
-                </div>
-                <div className="mt-2.5 font-mono-tabular text-[28px] font-semibold tracking-[-0.03em]">
-                  {denomSymbol}
-                  {forecast?.recordedObligationsInHorizon ?? '0.00'}
-                </div>
-                <div className="mt-2 text-[12px] text-[#5C615B]">
-                  Expected net: {denomSymbol}
-                  {forecast?.forecastEstimate.estimatedNetPosition ?? '0.00'}
-                </div>
-              </div>
+              <ReceiptCard
+                className="veyra-surface-hover"
+                top={
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[12.5px] text-[#5C615B]">Obligations (30d)</span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#F0EFEA] font-mono-tabular text-[11px] font-medium">
+                        30d
+                      </span>
+                    </div>
+                    <div className="mt-3 font-mono-tabular text-[28px] font-semibold tracking-[-0.03em]">
+                      {denomSymbol}
+                      {forecast?.recordedObligationsInHorizon ?? '0.00'}
+                    </div>
+                  </div>
+                }
+                bottom={
+                  <div className="flex items-center justify-between text-[12px] text-[#5C615B]">
+                    <span>Expected net</span>
+                    <span className="font-mono-tabular font-medium text-[#0A0B0A]">
+                      {denomSymbol}
+                      {forecast?.forecastEstimate.estimatedNetPosition ?? '0.00'}
+                    </span>
+                  </div>
+                }
+              />
             </div>
 
-            {/* Priority Queue + Live Groq Owner Agent */}
+            {/* Priority Queue Receipt + Dark Operator Chat Receipt */}
             <div className="grid lg:grid-cols-12 gap-6 items-start">
-              {/* Left 6 cols: Collection Priority Queue */}
-              <div className="lg:col-span-6 rounded-[24px] bg-white border border-[#0A0B0A]/12 p-6 shadow-[0_22px_50px_-30px_rgba(10,11,10,0.15)]">
-                <div className="flex items-center justify-between pb-4 border-b border-[#0A0B0A]/10">
-                  <div>
-                    <h2 className="text-[16px] font-semibold">Collection Priorities</h2>
-                    <p className="text-[12.5px] text-[#5C615B]">
-                      Explainable priority ranking · never blindly chases oldest debt
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('receivables')}
-                    className="text-[12.5px] font-medium text-[#0A0B0A] hover:underline"
-                  >
-                    View all →
-                  </button>
-                </div>
-
-                {priorities.length === 0 ? (
-                  <div className="py-10 text-center space-y-3">
-                    <VeyraMascot reaction="idle" size={76} className="mx-auto" />
-                    <div className="text-[14px] font-medium">No outstanding receivables yet</div>
-                    <p className="text-[13px] text-[#5C615B] max-w-xs mx-auto">
-                      Tell Veyra in the chat panel or click “Add receivable” to record your first
-                      obligation.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="divide-y divide-[#0A0B0A]/8 mt-2">
-                    {priorities.slice(0, 6).map((p) => (
-                      <div key={p.receivableId} className="py-4 flex items-start justify-between gap-4">
-                        <div className="min-w-0">
-                          <div className="font-medium text-[14.5px]">{p.debtorName}</div>
-                          <div className="text-[12.5px] text-[#5C615B] mt-0.5">
-                            {p.explainableFactors[0]}
-                          </div>
-                          <div className="mt-2 flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleGenerateLink(p.receivableId)}
-                              className="text-[12px] font-medium px-2.5 py-1 border border-[#0A0B0A]/18 hover:bg-[#0A0B0A] hover:text-[#F5F4EE] transition-colors"
-                            >
-                              Payment link
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleSendWhatsAppReminder(p.receivableId)}
-                              className="text-[12px] font-medium px-2.5 py-1 border border-[#0A0B0A]/18 hover:bg-[#D7FF32] transition-colors"
-                            >
-                              WhatsApp reminder
-                            </button>
-                          </div>
+              <div className="lg:col-span-6">
+                <ReceiptCard
+                  top={
+                    <div>
+                      <div className="flex items-center justify-between mb-4">
+                        <div>
+                          <h2 className="text-[17px] font-semibold tracking-[-0.02em]">
+                            Collection Priorities
+                          </h2>
+                          <p className="text-[12.5px] text-[#5C615B]">
+                            Explainable ranking · owner overridable
+                          </p>
                         </div>
-                        <div className="text-right shrink-0">
-                          <div className="font-mono-tabular font-semibold text-[15px]">
-                            {p.denomination} {p.outstandingFormatted}
-                          </div>
-                          <div className="font-mono-tabular text-[11px] uppercase text-[#5C615B] mt-0.5">
-                            Score {p.priorityScore} · {p.priorityTier}
-                          </div>
-                        </div>
+                        <span className="px-3 py-1 rounded-full bg-[#F0EFEA] font-mono-tabular text-[11.5px] font-medium">
+                          {priorities.length} open
+                        </span>
                       </div>
-                    ))}
-                  </div>
-                )}
+
+                      {priorities.length === 0 ? (
+                        <div className="py-8 text-center space-y-3">
+                          <VeyraMascot reaction="idle" size={76} className="mx-auto" />
+                          <div className="text-[14.5px] font-medium">
+                            No outstanding receivables yet
+                          </div>
+                          <p className="text-[13px] text-[#5C615B] max-w-xs mx-auto">
+                            Message Veyra on the right or tap “Add receivable” to record your first
+                            invoice.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="divide-y divide-[#0A0B0A]/8">
+                          {priorities.slice(0, 5).map((p) => (
+                            <div
+                              key={p.receivableId}
+                              className="py-3.5 flex items-start justify-between gap-4"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-medium text-[14.5px]">{p.debtorName}</div>
+                                <div className="text-[12.5px] text-[#5C615B] mt-0.5">
+                                  {p.explainableFactors[0]}
+                                </div>
+                                <div className="mt-2.5 flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleGenerateLink(p.receivableId)}
+                                    className="text-[12px] font-medium px-3 py-1 rounded-full border border-[#0A0B0A]/16 hover:bg-[#0A0B0A] hover:text-[#F5F4EE] transition-colors"
+                                  >
+                                    Pay link
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSendWhatsAppReminder(p.receivableId)}
+                                    className="text-[12px] font-medium px-3 py-1 rounded-full border border-[#0A0B0A]/16 hover:bg-[#D7FF32] transition-colors"
+                                  >
+                                    WhatsApp
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <div className="font-mono-tabular font-semibold text-[15px]">
+                                  {p.denomination} {p.outstandingFormatted}
+                                </div>
+                                <div className="text-[11.5px] capitalize text-[#5C615B] mt-0.5">
+                                  {p.priorityTier} priority
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  }
+                  bottom={
+                    <div className="flex items-center justify-between text-[13px]">
+                      <span className="text-[#5C615B]">Updated live from workspace ledger</span>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('receivables')}
+                        className="font-medium text-[#0A0B0A] hover:underline"
+                      >
+                        Manage receivables →
+                      </button>
+                    </div>
+                  }
+                />
               </div>
 
-              {/* Right 6 cols: Live Veyra Conversational Agent (Groq) */}
-              <div className="lg:col-span-6 rounded-[24px] bg-[#111311] text-[#F5F4EE] border border-[#F5F4EE]/12 p-6 flex flex-col min-h-[430px] shadow-[0_26px_55px_-28px_rgba(0,0,0,0.45)]">
-                <div className="flex items-center justify-between pb-4 border-b border-[#F5F4EE]/12">
-                  <div className="flex items-center gap-2.5">
-                    <MessageSquare className="w-4 h-4 text-[#D7FF32]" />
-                    <span className="text-[14.5px] font-semibold">Veyra Operator Chat</span>
-                  </div>
-                  <span className="font-mono-tabular text-[11px] text-[#D7FF32]">
-                    Active
-                  </span>
-                </div>
+              {/* Dark Perforated Veyra Operator Chat Receipt */}
+              <div className="lg:col-span-6">
+                <ReceiptCard
+                  variant="dark"
+                  top={
+                    <div className="flex flex-col min-h-[290px]">
+                      <div className="flex items-center justify-between pb-4 border-b border-[#F5F4EE]/10">
+                        <div className="flex items-center gap-2">
+                          <MessageSquare className="w-4 h-4 text-[#D7FF32]" />
+                          <span className="text-[15px] font-semibold">Veyra Operator</span>
+                        </div>
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#D7FF32] text-[#0A0B0A] text-[11px] font-semibold">
+                          Online
+                        </span>
+                      </div>
 
-                <div className="flex-1 py-4 space-y-3 overflow-y-auto max-h-[300px]">
-                  {chatLog.length === 0 ? (
-                    <div className="text-[13.5px] text-[#F5F4EE]/65 space-y-2 py-4">
-                      <p>Ask Veyra anything scoped strictly to {activeBiz.name}:</p>
-                      <div className="space-y-1.5 text-[12.5px] font-mono-tabular text-[#D7FF32]/90">
-                        <div>• “What is our live treasury balance?”</div>
-                        <div>• “Preview converting 5 USDT to cNGN”</div>
-                        <div>• “Who owes us money right now?”</div>
+                      <div className="flex-1 py-4 space-y-3 overflow-y-auto max-h-[280px]">
+                        {chatLog.length === 0 ? (
+                          <div className="text-[13.5px] text-[#F5F4EE]/68 space-y-2.5 py-2">
+                            <p>Tell Veyra what you need for {activeBiz.name}:</p>
+                            <div className="space-y-1.5 text-[12.5px] text-[#D7FF32]/90">
+                              <div>• “What is our live treasury balance?”</div>
+                              <div>• “Preview converting 5 USDT to cNGN”</div>
+                              <div>• “Who owes us money right now?”</div>
+                            </div>
+                          </div>
+                        ) : (
+                          chatLog.map((m, i) => (
+                            <div
+                              key={i}
+                              className={`rounded-2xl p-3.5 text-[13.5px] leading-relaxed whitespace-pre-wrap ${
+                                m.role === 'owner'
+                                  ? 'bg-[#1D201D] border border-[#F5F4EE]/10 ml-6'
+                                  : 'bg-[#D7FF32] text-[#0A0B0A] font-medium mr-6'
+                              }`}
+                            >
+                              {m.text}
+                            </div>
+                          ))
+                        )}
                       </div>
                     </div>
-                  ) : (
-                    chatLog.map((m, i) => (
-                      <div
-                        key={i}
-                        className={`p-3.5 text-[13.5px] leading-relaxed whitespace-pre-wrap ${
-                          m.role === 'owner'
-                            ? 'bg-[#181A18] border border-[#F5F4EE]/12 ml-8'
-                            : 'bg-[#D7FF32] text-[#0A0B0A] font-medium mr-8'
-                        }`}
+                  }
+                  bottom={
+                    <form onSubmit={handleSendAgentChat} className="flex gap-2">
+                      <input
+                        type="text"
+                        value={chatInput}
+                        onChange={(e) => setChatInput(e.target.value)}
+                        placeholder="Instruct Veyra in plain language..."
+                        className="flex-1 rounded-full bg-[#111311] border border-[#F5F4EE]/16 focus:border-[#D7FF32] focus:outline-none px-4 py-2.5 text-[13.5px] text-[#F5F4EE]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={chatBusy}
+                        className="rounded-full bg-[#D7FF32] text-[#0A0B0A] px-5 py-2.5 text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
                       >
-                        {m.text}
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                <form onSubmit={handleSendAgentChat} className="pt-3 border-t border-[#F5F4EE]/12 flex gap-2">
-                  <input
-                    type="text"
-                    value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
-                    placeholder="Instruct Veyra in plain language..."
-                    className="flex-1 bg-[#151715] border border-[#F5F4EE]/18 focus:border-[#D7FF32] focus:outline-none px-3.5 py-2.5 text-[13.5px] text-[#F5F4EE]"
-                  />
-                  <button
-                    type="submit"
-                    disabled={chatBusy}
-                    className="bg-[#D7FF32] text-[#0A0B0A] px-4 py-2.5 text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    {chatBusy ? '...' : 'Send'}
-                  </button>
-                </form>
+                        <Send className="w-3.5 h-3.5" />
+                        {chatBusy ? '...' : 'Send'}
+                      </button>
+                    </form>
+                  }
+                />
               </div>
             </div>
           </div>
@@ -777,305 +875,381 @@ export default function DashboardPage() {
         {activeTab === 'receivables' && (
           <div className="space-y-6">
             {showAddRecv && (
-              <form
-                onSubmit={handleCreateReceivable}
-                className="bg-white border border-[#0A0B0A]/14 p-6 grid sm:grid-cols-2 lg:grid-cols-3 gap-4"
-              >
-                <div className="sm:col-span-2 lg:col-span-3 flex items-center justify-between pb-2 border-b border-[#0A0B0A]/10">
-                  <span className="font-semibold text-[15px]">
-                    New Receivable ({activeBiz.operating_denomination})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddRecv(false)}
-                    className="text-[12.5px] text-[#5C615B]"
-                  >
-                    Close
-                  </button>
-                </div>
-                <input
-                  required
-                  value={newDebtor}
-                  onChange={(e) => setNewDebtor(e.target.value)}
-                  placeholder="Debtor name *"
-                  className="border border-[#0A0B0A]/18 px-3.5 py-2.5 text-[13.5px]"
+              <form onSubmit={handleCreateReceivable}>
+                <ReceiptCard
+                  top={
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-[16px]">
+                          New Receivable ({activeBiz.operating_denomination})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddRecv(false)}
+                          className="text-[12.5px] text-[#5C615B] hover:text-[#0A0B0A]"
+                        >
+                          Close
+                        </button>
+                      </div>
+                      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                        <input
+                          required
+                          value={newDebtor}
+                          onChange={(e) => setNewDebtor(e.target.value)}
+                          placeholder="Debtor name *"
+                          className="rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2.5 text-[13.5px]"
+                        />
+                        <input
+                          required
+                          value={newAmount}
+                          onChange={(e) => setNewAmount(e.target.value)}
+                          placeholder={`Amount in ${activeBiz.operating_denomination} *`}
+                          className="rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2.5 text-[13.5px] font-mono-tabular"
+                        />
+                        <input
+                          required
+                          type="date"
+                          value={newDueDate}
+                          onChange={(e) => setNewDueDate(e.target.value)}
+                          className="rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2.5 text-[13.5px] font-mono-tabular"
+                        />
+                        <input
+                          required
+                          value={newContact}
+                          onChange={(e) => setNewContact(e.target.value)}
+                          placeholder="WhatsApp number (+234...) *"
+                          className="rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2.5 text-[13.5px] font-mono-tabular"
+                        />
+                        <input
+                          value={newDesc}
+                          onChange={(e) => setNewDesc(e.target.value)}
+                          placeholder="Description / reason"
+                          className="sm:col-span-2 rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2.5 text-[13.5px]"
+                        />
+                      </div>
+                    </div>
+                  }
+                  bottom={
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-[12.5px] text-[#5C615B]">
+                        Settles in {defaultAsset} directly to your business wallet
+                      </span>
+                      <button
+                        type="submit"
+                        className="rounded-full bg-[#0A0B0A] text-[#D7FF32] font-medium px-6 py-2.5 text-[13.5px]"
+                      >
+                        Validate & Save Receivable
+                      </button>
+                    </div>
+                  }
                 />
-                <input
-                  required
-                  value={newAmount}
-                  onChange={(e) => setNewAmount(e.target.value)}
-                  placeholder={`Amount in ${activeBiz.operating_denomination} *`}
-                  className="border border-[#0A0B0A]/18 px-3.5 py-2.5 text-[13.5px] font-mono-tabular"
-                />
-                <input
-                  required
-                  type="date"
-                  value={newDueDate}
-                  onChange={(e) => setNewDueDate(e.target.value)}
-                  className="border border-[#0A0B0A]/18 px-3.5 py-2.5 text-[13.5px] font-mono-tabular"
-                />
-                <input
-                  required
-                  value={newContact}
-                  onChange={(e) => setNewContact(e.target.value)}
-                  placeholder="WhatsApp number (+234...) *"
-                  className="border border-[#0A0B0A]/18 px-3.5 py-2.5 text-[13.5px] font-mono-tabular"
-                />
-                <input
-                  value={newDesc}
-                  onChange={(e) => setNewDesc(e.target.value)}
-                  placeholder="Description / invoice reason"
-                  className="border border-[#0A0B0A]/18 px-3.5 py-2.5 text-[13.5px]"
-                />
-                <button
-                  type="submit"
-                  className="bg-[#0A0B0A] text-[#D7FF32] font-medium px-4 py-2.5 text-[13.5px]"
-                >
-                  Validate & Save Receivable
-                </button>
               </form>
             )}
 
-            <div className="bg-white border border-[#0A0B0A]/12 overflow-x-auto">
-              <table className="w-full text-left border-collapse text-[13.5px]">
-                <thead>
-                  <tr className="border-b border-[#0A0B0A]/10 bg-[#F5F4EE]/60 font-mono-tabular text-[11px] uppercase tracking-[0.08em] text-[#5C615B]">
-                    <th className="py-3.5 px-4">Debtor</th>
-                    <th className="py-3.5 px-4">Original</th>
-                    <th className="py-3.5 px-4">Outstanding</th>
-                    <th className="py-3.5 px-4">Due Date</th>
-                    <th className="py-3.5 px-4">Asset</th>
-                    <th className="py-3.5 px-4">Status</th>
-                    <th className="py-3.5 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#0A0B0A]/8">
-                  {receivables.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="py-10 text-center text-[#5C615B]">
-                        No receivables recorded yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    receivables.map((r) => (
-                      <tr key={r.id} className="hover:bg-[#F5F4EE]/40">
-                        <td className="py-3.5 px-4">
-                          <div className="font-medium text-[#0A0B0A]">{r.debtor_name}</div>
-                          {r.description && (
-                            <div className="text-[12px] text-[#5C615B]">{r.description}</div>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono-tabular text-[#5C615B]">
-                          {formatMinor(r.original_amount_minor, r.denomination)}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono-tabular font-semibold">
-                          {formatMinor(r.outstanding_amount_minor, r.denomination)}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono-tabular text-[#5C615B]">
-                          {String(r.due_date).slice(0, 10)}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono-tabular">
-                          {r.preferred_settlement_asset}
-                        </td>
-                        <td className="py-3.5 px-4 capitalize text-[12.5px]">{r.status}</td>
-                        <td className="py-3.5 px-4 text-right space-x-2 whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => handleGenerateLink(r.id)}
-                            className="text-[12px] font-medium px-2.5 py-1 border border-[#0A0B0A]/18 hover:bg-[#0A0B0A] hover:text-[#F5F4EE]"
-                          >
-                            Checkout link
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleSendWhatsAppReminder(r.id)}
-                            className="text-[12px] font-medium px-2.5 py-1 border border-[#0A0B0A]/18 hover:bg-[#D7FF32]"
-                          >
-                            WhatsApp
-                          </button>
-                        </td>
+            <ReceiptCard
+              top={
+                <div className="overflow-x-auto -mx-2 px-2">
+                  <table className="w-full text-left border-collapse text-[13.5px]">
+                    <thead>
+                      <tr className="border-b border-[#0A0B0A]/10 text-[12px] text-[#5C615B]">
+                        <th className="py-3 pr-4 font-medium">Debtor</th>
+                        <th className="py-3 px-3 font-medium">Original</th>
+                        <th className="py-3 px-3 font-medium">Outstanding</th>
+                        <th className="py-3 px-3 font-medium">Due Date</th>
+                        <th className="py-3 px-3 font-medium">Asset</th>
+                        <th className="py-3 px-3 font-medium">Status</th>
+                        <th className="py-3 pl-3 text-right font-medium">Actions</th>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    </thead>
+                    <tbody className="divide-y divide-[#0A0B0A]/8">
+                      {receivables.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-10 text-center text-[#5C615B]">
+                            No receivables recorded yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        receivables.map((r) => (
+                          <tr key={r.id}>
+                            <td className="py-3.5 pr-4">
+                              <div className="font-medium text-[#0A0B0A]">{r.debtor_name}</div>
+                              {r.description && (
+                                <div className="text-[12px] text-[#5C615B]">{r.description}</div>
+                              )}
+                            </td>
+                            <td className="py-3.5 px-3 font-mono-tabular text-[#5C615B]">
+                              {formatMinor(r.original_amount_minor, r.denomination)}
+                            </td>
+                            <td className="py-3.5 px-3 font-mono-tabular font-semibold">
+                              {formatMinor(r.outstanding_amount_minor, r.denomination)}
+                            </td>
+                            <td className="py-3.5 px-3 font-mono-tabular text-[#5C615B]">
+                              {String(r.due_date).slice(0, 10)}
+                            </td>
+                            <td className="py-3.5 px-3 font-mono-tabular">
+                              {r.preferred_settlement_asset}
+                            </td>
+                            <td className="py-3.5 px-3 capitalize text-[12.5px]">{r.status}</td>
+                            <td className="py-3.5 pl-3 text-right space-x-2 whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => handleGenerateLink(r.id)}
+                                className="text-[12px] font-medium px-3 py-1 rounded-full border border-[#0A0B0A]/16 hover:bg-[#0A0B0A] hover:text-[#F5F4EE] transition-colors"
+                              >
+                                Pay link
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSendWhatsAppReminder(r.id)}
+                                className="text-[12px] font-medium px-3 py-1 rounded-full border border-[#0A0B0A]/16 hover:bg-[#D7FF32] transition-colors"
+                              >
+                                WhatsApp
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              }
+              bottom={
+                <div className="flex items-center justify-between text-[12.5px] text-[#5C615B]">
+                  <span>{receivables.length} receivable(s) in this workspace</span>
+                  <span>On-chain verification required before marking paid</span>
+                </div>
+              }
+            />
 
-            {/* Bulk CSV Preview & Validation */}
-            <div className="bg-white border border-[#0A0B0A]/12 p-6 space-y-4">
-              <div className="flex items-center gap-2 font-semibold text-[15px]">
-                <FileSpreadsheet className="w-4 h-4" />
-                Bulk CSV Import (Preview & Duplicate Check)
-              </div>
-              <textarea
-                rows={4}
-                value={csvText}
-                onChange={(e) => setCsvText(e.target.value)}
-                placeholder="debtor_name,amount,denomination,due_date,contact_channel,contact_value,description&#10;Acme Ltd,150000,NGN,2026-12-20,whatsapp,+2348090001111,December supply"
-                className="w-full border border-[#0A0B0A]/16 p-3 font-mono-tabular text-[12.5px] bg-[#F5F4EE]/35"
-              />
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleCsvPreview}
-                  className="px-4 py-2 text-[13px] font-medium bg-[#0A0B0A] text-[#F5F4EE]"
-                >
-                  Preview & Validate CSV
-                </button>
-                {csvPreview && (
-                  <>
+            {/* Bulk CSV Preview & Validation Receipt */}
+            <ReceiptCard
+              top={
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2 font-semibold text-[15.5px]">
+                    <FileSpreadsheet className="w-4 h-4" />
+                    Bulk CSV Import
+                  </div>
+                  <textarea
+                    rows={4}
+                    value={csvText}
+                    onChange={(e) => setCsvText(e.target.value)}
+                    placeholder="debtor_name,amount,denomination,due_date,contact_channel,contact_value,description&#10;Acme Ltd,150000,NGN,2026-12-20,whatsapp,+2348000001111,December supply"
+                    className="w-full rounded-xl border border-[#0A0B0A]/14 p-3.5 font-mono-tabular text-[12.5px] bg-[#F5F4EE]/45"
+                  />
+                </div>
+              }
+              bottom={
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleCsvPreview}
+                      className="rounded-full px-5 py-2 text-[13px] font-medium bg-[#0A0B0A] text-[#F5F4EE]"
+                    >
+                      Preview & Validate CSV
+                    </button>
+                    {csvPreview && csvPreview.validCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleCsvCommit}
+                        className="rounded-full px-5 py-2 text-[13px] font-semibold bg-[#D7FF32] text-[#0A0B0A]"
+                      >
+                        Import {csvPreview.validCount} Valid Row(s)
+                      </button>
+                    )}
+                  </div>
+                  {csvPreview && (
                     <span className="font-mono-tabular text-[12.5px] text-[#5C615B]">
                       Valid: {csvPreview.validCount} · Invalid: {csvPreview.invalidCount} ·
                       Duplicates: {csvPreview.duplicateCount}
                     </span>
-                    {csvPreview.validCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={handleCsvCommit}
-                        className="px-4 py-2 text-[13px] font-semibold bg-[#D7FF32] text-[#0A0B0A]"
-                      >
-                        Commit {csvPreview.validCount} Valid Row(s)
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-            </div>
+                  )}
+                </div>
+              }
+            />
           </div>
         )}
 
         {/* ==================== TREASURY TAB ==================== */}
         {activeTab === 'treasury' && (
-          <div className="grid lg:grid-cols-12 gap-6">
+          <div className="grid lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-7 space-y-6">
-              <div className="bg-white border border-[#0A0B0A]/14 p-6 space-y-5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 font-semibold text-[16px]">
-                    <Wallet className="w-4 h-4" />
-                    Dedicated Altana Smart Wallet (Celo 42220)
-                  </div>
-                  {treasury && (
-                    <a
-                      href={treasury.explorerUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-mono-tabular text-[12px] text-[#0A0B0A] hover:underline"
-                    >
-                      CeloScan <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                  )}
-                </div>
-
-                {treasury ? (
-                  <>
-                    <div className="font-mono-tabular text-[13px] bg-[#F5F4EE] border border-[#0A0B0A]/10 p-3 break-all">
-                      {treasury.walletAddress}
-                    </div>
-                    <div className="grid sm:grid-cols-3 gap-4">
-                      {(['cNGN', 'USDT', 'CELO'] as const).map((sym) => (
-                        <div key={sym} className="border border-[#0A0B0A]/10 p-4">
-                          <div className="font-mono-tabular text-[11px] text-[#5C615B]">
-                            Verified {sym}
-                          </div>
-                          <div className="mt-1 font-mono-tabular text-[22px] font-semibold">
-                            {treasury.verifiedOnChainBalances[sym].formatted}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="text-[12px] font-mono-tabular text-[#5C615B] pt-2 border-t border-[#0A0B0A]/10">
-                      Internal Ledger Reconciliation — cNGN:{' '}
-                      {treasury.internalLedgerBalances.cNGN.formatted} · USD₮:{' '}
-                      {treasury.internalLedgerBalances.USDT.formatted}
-                    </div>
-                  </>
-                ) : (
-                  <p className="text-[14px] text-[#5C615B]">
-                    No Altana wallet provisioned for this workspace yet.
-                  </p>
-                )}
-              </div>
-
-              {/* Scoped Altana Permissions */}
-              <div className="bg-white border border-[#0A0B0A]/12 p-6 space-y-4">
-                <div className="flex items-center gap-2 font-semibold text-[15px]">
-                  <KeyRound className="w-4 h-4" />
-                  Scoped Altana Agent Permissions
-                </div>
-                {permissions.length === 0 ? (
-                  <p className="text-[13.5px] text-[#5C615B]">
-                    No active spending or treasury session keys granted yet (fail-closed default).
-                  </p>
-                ) : (
-                  <div className="divide-y divide-[#0A0B0A]/8">
-                    {permissions.map((perm) => (
-                      <div key={perm.id} className="py-3 flex items-center justify-between gap-4">
-                        <div>
-                          <div className="font-mono-tabular text-[13px] font-semibold">
-                            {perm.permission_type} · {perm.status}
-                          </div>
-                          <div className="font-mono-tabular text-[11.5px] text-[#5C615B]">
-                            Expires: {new Date(perm.expires_at).toLocaleString()}
-                          </div>
-                        </div>
-                        {perm.status === 'active' && (
-                          <button
-                            type="button"
-                            onClick={() => handleRevokePermission(perm.id)}
-                            className="px-3 py-1.5 text-[12px] font-medium border border-[#B42318] text-[#B42318] hover:bg-[#B42318] hover:text-white transition-colors"
-                          >
-                            Revoke
-                          </button>
-                        )}
+              <ReceiptCard
+                top={
+                  <div className="space-y-5">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 font-semibold text-[16px]">
+                        <Wallet className="w-4 h-4" />
+                        Dedicated Business Treasury
                       </div>
-                    ))}
+                      {treasury && (
+                        <a
+                          href={treasury.explorerUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#F0EFEA] text-[12px] font-medium hover:bg-[#D7FF32] transition-colors"
+                        >
+                          CeloScan <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                    </div>
+
+                    {treasury ? (
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="min-w-0 space-y-2 flex-1">
+                          <div className="text-[12px] text-[#5C615B]">
+                            Altana Smart Account · Celo Mainnet
+                          </div>
+                          <div className="font-mono-tabular text-[13px] bg-[#F5F4EE] rounded-xl px-3.5 py-2.5 break-all">
+                            {treasury.walletAddress}
+                          </div>
+                        </div>
+                        <ReceiptQrGraphic seed={treasury.walletAddress} size={64} />
+                      </div>
+                    ) : (
+                      <p className="text-[14px] text-[#5C615B]">
+                        No treasury wallet provisioned for this workspace yet.
+                      </p>
+                    )}
                   </div>
-                )}
-              </div>
+                }
+                bottom={
+                  treasury ? (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-3 gap-4">
+                        {(['cNGN', 'USDT', 'CELO'] as const).map((sym) => (
+                          <div key={sym}>
+                            <div className="text-[12px] text-[#5C615B]">Verified {sym}</div>
+                            <div className="mt-0.5 font-mono-tabular text-[20px] font-semibold">
+                              {treasury.verifiedOnChainBalances[sym].formatted.slice(0, 10)}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="pt-3 border-t border-[#0A0B0A]/10 text-[12px] text-[#5C615B] flex flex-wrap justify-between gap-2">
+                        <span>
+                          Ledger: {treasury.internalLedgerBalances.cNGN.formatted} cNGN ·{' '}
+                          {treasury.internalLedgerBalances.USDT.formatted} USD₮
+                        </span>
+                        <span className="text-[#146C43] font-medium">On-chain authoritative</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-[12.5px] text-[#5C615B]">Provision a wallet to begin</div>
+                  )
+                }
+              />
+
+              <ReceiptCard
+                top={
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-2 font-semibold text-[15.5px]">
+                      <KeyRound className="w-4 h-4" />
+                      Scoped Agent Permissions
+                    </div>
+                    {permissions.length === 0 ? (
+                      <p className="text-[13.5px] text-[#5C615B]">
+                        No active spending or conversion session keys granted yet.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-[#0A0B0A]/8">
+                        {permissions.map((perm) => (
+                          <div
+                            key={perm.id}
+                            className="py-3 flex items-center justify-between gap-4"
+                          >
+                            <div>
+                              <div className="font-mono-tabular text-[13px] font-semibold">
+                                {perm.permission_type} · {perm.status}
+                              </div>
+                              <div className="text-[12px] text-[#5C615B]">
+                                Expires: {new Date(perm.expires_at).toLocaleString()}
+                              </div>
+                            </div>
+                            {perm.status === 'active' && (
+                              <button
+                                type="button"
+                                onClick={() => handleRevokePermission(perm.id)}
+                                className="px-3.5 py-1.5 rounded-full text-[12px] font-medium border border-[#B42318] text-[#B42318] hover:bg-[#B42318] hover:text-white transition-colors"
+                              >
+                                Revoke
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                }
+                bottom={
+                  <div className="flex items-center justify-between text-[12.5px] text-[#5C615B]">
+                    <span>Fail-closed session enforcement</span>
+                    <span>1-tx global revocation</span>
+                  </div>
+                }
+              />
             </div>
 
-            {/* Live Textile FX v2 Quote Preview */}
-            <div className="lg:col-span-5 bg-[#0A0B0A] text-[#F5F4EE] p-6 space-y-5">
-              <div className="font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-[#D7FF32]">
-                Textile FX v2 · Live Celo RFQ Preview
-              </div>
-              <form onSubmit={handlePreviewFx} className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <select
-                    value={fxSource}
-                    onChange={(e) => setFxSource(e.target.value as 'USDT' | 'cNGN')}
-                    className="bg-[#151715] border border-[#F5F4EE]/18 px-3 py-2.5 text-[13.5px]"
-                  >
-                    <option value="USDT">USD₮ → cNGN</option>
-                    <option value="cNGN">cNGN → USD₮</option>
-                  </select>
-                  <input
-                    value={fxAmount}
-                    onChange={(e) => setFxAmount(e.target.value)}
-                    className="bg-[#151715] border border-[#F5F4EE]/18 px-3 py-2.5 font-mono-tabular text-[14px]"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="w-full bg-[#D7FF32] text-[#0A0B0A] py-2.5 text-[13.5px] font-semibold"
-                >
-                  Fetch Live Indicative Quote
-                </button>
-              </form>
+            {/* Dark Live Textile FX v2 Receipt */}
+            <div className="lg:col-span-5">
+              <ReceiptCard
+                variant="dark"
+                top={
+                  <div className="space-y-5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[13px] font-medium text-[#D7FF32]">
+                        Textile FX · Live Quote
+                      </span>
+                      <RefreshCw className="w-4 h-4 text-[#D7FF32]" />
+                    </div>
+                    <form id="fx-preview-form" onSubmit={handlePreviewFx} className="space-y-3.5">
+                      <div className="grid grid-cols-2 gap-3">
+                        <select
+                          value={fxSource}
+                          onChange={(e) => setFxSource(e.target.value as 'USDT' | 'cNGN')}
+                          className="rounded-xl bg-[#1A1D1A] border border-[#F5F4EE]/16 px-3.5 py-2.5 text-[13.5px]"
+                        >
+                          <option value="USDT">USD₮ → cNGN</option>
+                          <option value="cNGN">cNGN → USD₮</option>
+                        </select>
+                        <input
+                          value={fxAmount}
+                          onChange={(e) => setFxAmount(e.target.value)}
+                          className="rounded-xl bg-[#1A1D1A] border border-[#F5F4EE]/16 px-3.5 py-2.5 font-mono-tabular text-[14px]"
+                        />
+                      </div>
+                    </form>
 
-              {fxResult && (
-                <div className="border-t border-[#F5F4EE]/12 pt-4 space-y-2 text-[13.5px]">
-                  <div className="font-mono-tabular text-[22px] font-semibold text-[#D7FF32]">
-                    {fxResult.estimatedOutputFormatted} {fxSource === 'USDT' ? 'cNGN' : 'USD₮'}
+                    {fxResult && (
+                      <div className="pt-2 space-y-1.5">
+                        <div className="text-[12px] text-[#F5F4EE]/55">Estimated output</div>
+                        <div className="font-mono-tabular text-[26px] font-semibold text-[#D7FF32]">
+                          {fxResult.estimatedOutputFormatted}{' '}
+                          {fxSource === 'USDT' ? 'cNGN' : 'USD₮'}
+                        </div>
+                        <p className="text-[12.5px] text-[#F5F4EE]/70">
+                          {fxResult.policyDecision.explanation}
+                        </p>
+                      </div>
+                    )}
                   </div>
-                  <div className="font-mono-tabular text-[12px] text-[#F5F4EE]/65">
-                    Fee: {fxResult.feeBps} bps · Policy: {fxResult.policyDecision.decision}
+                }
+                bottom={
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between text-[12px] text-[#F5F4EE]/65">
+                      <span>Venue fee: {fxResult ? `${(fxResult.feeBps / 100).toFixed(2)}%` : '0.02%'}</span>
+                      <span>Policy: {fxResult?.policyDecision.decision ?? 'Checked live'}</span>
+                    </div>
+                    <button
+                      type="submit"
+                      form="fx-preview-form"
+                      className="w-full rounded-full bg-[#D7FF32] text-[#0A0B0A] py-3 text-[13.5px] font-semibold"
+                    >
+                      Fetch Live Quote
+                    </button>
                   </div>
-                  <p className="text-[12.5px] text-[#F5F4EE]/75">
-                    {fxResult.policyDecision.explanation}
-                  </p>
-                </div>
-              )}
+                }
+              />
             </div>
           </div>
         )}
@@ -1083,7 +1257,7 @@ export default function DashboardPage() {
         {/* ==================== OUTLOOK TAB ==================== */}
         {activeTab === 'outlook' && forecast && (
           <div className="space-y-6">
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               {(['today', '7d', '30d', '90d'] as const).map((h) => (
                 <button
                   key={h}
@@ -1092,7 +1266,7 @@ export default function DashboardPage() {
                     setHorizon(h);
                     loadWorkspaceData(activeBiz.id, h, scenario);
                   }}
-                  className={`px-3.5 py-1.5 text-[13px] font-mono-tabular border ${
+                  className={`px-4 py-1.5 rounded-full text-[13px] font-mono-tabular border transition-colors ${
                     horizon === h
                       ? 'bg-[#0A0B0A] text-[#F5F4EE] border-[#0A0B0A]'
                       : 'bg-white border-[#0A0B0A]/14 text-[#5C615B]'
@@ -1101,7 +1275,7 @@ export default function DashboardPage() {
                   {h}
                 </button>
               ))}
-              <span className="mx-2 text-[#7B807A]">|</span>
+              <span className="mx-1 text-[#7B807A]">·</span>
               {(['conservative', 'expected', 'optimistic'] as const).map((s) => (
                 <button
                   key={s}
@@ -1110,7 +1284,7 @@ export default function DashboardPage() {
                     setScenario(s);
                     loadWorkspaceData(activeBiz.id, horizon, s);
                   }}
-                  className={`px-3.5 py-1.5 text-[13px] capitalize border ${
+                  className={`px-4 py-1.5 rounded-full text-[13px] capitalize border transition-colors ${
                     scenario === s
                       ? 'bg-[#D7FF32] text-[#0A0B0A] border-[#0A0B0A]/25 font-semibold'
                       : 'bg-white border-[#0A0B0A]/14 text-[#5C615B]'
@@ -1122,111 +1296,157 @@ export default function DashboardPage() {
             </div>
 
             <div className="grid sm:grid-cols-3 gap-5">
-              <div className="bg-white border border-[#0A0B0A]/12 p-6">
-                <div className="font-mono-tabular text-[11px] uppercase text-[#5C615B]">
-                  Verified Opening Balance
-                </div>
-                <div className="mt-2 font-mono-tabular text-[26px] font-semibold">
-                  {denomSymbol}
-                  {forecast.verifiedTreasuryBalances.operatingAssetVerified}
-                </div>
-              </div>
-              <div className="bg-white border border-[#0A0B0A]/12 p-6">
-                <div className="font-mono-tabular text-[11px] uppercase text-[#5C615B]">
-                  Estimated Inflows ({scenario})
-                </div>
-                <div className="mt-2 font-mono-tabular text-[26px] font-semibold">
-                  {denomSymbol}
-                  {forecast.forecastEstimate.estimatedInflows}
-                </div>
-              </div>
-              <div className="bg-[#0A0B0A] text-[#F5F4EE] p-6">
-                <div className="font-mono-tabular text-[11px] uppercase text-[#D7FF32]">
-                  Projected Net Position ({horizon})
-                </div>
-                <div className="mt-2 font-mono-tabular text-[26px] font-semibold text-[#D7FF32]">
-                  {denomSymbol}
-                  {forecast.forecastEstimate.estimatedNetPosition}
-                </div>
-              </div>
+              <ReceiptCard
+                top={
+                  <div>
+                    <div className="text-[12.5px] text-[#5C615B]">Verified Opening Balance</div>
+                    <div className="mt-2 font-mono-tabular text-[28px] font-semibold">
+                      {denomSymbol}
+                      {forecast.verifiedTreasuryBalances.operatingAssetVerified}
+                    </div>
+                  </div>
+                }
+                bottom={<span className="text-[12px] text-[#146C43] font-medium">Confirmed cash</span>}
+              />
+
+              <ReceiptCard
+                top={
+                  <div>
+                    <div className="text-[12.5px] text-[#5C615B]">
+                      Estimated Inflows ({scenario})
+                    </div>
+                    <div className="mt-2 font-mono-tabular text-[28px] font-semibold">
+                      {denomSymbol}
+                      {forecast.forecastEstimate.estimatedInflows}
+                    </div>
+                  </div>
+                }
+                bottom={<span className="text-[12px] text-[#5C615B]">Disputed invoices excluded</span>}
+              />
+
+              <ReceiptCard
+                variant="dark"
+                top={
+                  <div>
+                    <div className="text-[12.5px] text-[#D7FF32]">
+                      Projected Net Position ({horizon})
+                    </div>
+                    <div className="mt-2 font-mono-tabular text-[28px] font-semibold text-[#D7FF32]">
+                      {denomSymbol}
+                      {forecast.forecastEstimate.estimatedNetPosition}
+                    </div>
+                  </div>
+                }
+                bottom={
+                  <span className="text-[12px] text-[#F5F4EE]/65">
+                    After {denomSymbol}
+                    {forecast.recordedObligationsInHorizon} recorded obligations
+                  </span>
+                }
+              />
             </div>
 
-            <div className="border border-[#9A6700]/30 bg-[#9A6700]/[0.06] p-4 flex items-start gap-3 text-[13.5px]">
+            <div className="rounded-2xl border border-[#9A6700]/30 bg-[#9A6700]/[0.06] p-4 flex items-start gap-3 text-[13.5px]">
               <AlertTriangle className="w-4 h-4 text-[#9A6700] shrink-0 mt-0.5" />
-              <div>
-                <strong>{forecast.confidenceLabel}:</strong> {forecast.caveat}
-              </div>
+              <div>{forecast.caveat}</div>
             </div>
           </div>
         )}
 
         {/* ==================== ACTIVITY TAB ==================== */}
         {activeTab === 'activity' && (
-          <div className="bg-white border border-[#0A0B0A]/12 divide-y divide-[#0A0B0A]/8">
-            {auditEvents.length === 0 ? (
-              <div className="p-10 text-center text-[#5C615B]">No audit events yet.</div>
-            ) : (
-              auditEvents.map((ev) => (
-                <div key={ev.id} className="p-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono-tabular text-[12px] font-semibold text-[#0A0B0A]">
-                        {ev.event_type}
-                      </span>
-                      <span className="font-mono-tabular text-[11px] text-[#7B807A]">
-                        by {ev.actor_type}
-                      </span>
+          <ReceiptCard
+            top={
+              <div className="divide-y divide-[#0A0B0A]/8">
+                {auditEvents.length === 0 ? (
+                  <div className="py-10 text-center text-[#5C615B]">No activity recorded yet.</div>
+                ) : (
+                  auditEvents.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono-tabular text-[12.5px] font-semibold text-[#0A0B0A]">
+                            {ev.event_type}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-[#F0EFEA] text-[11px] text-[#5C615B]">
+                            {ev.actor_type}
+                          </span>
+                        </div>
+                        <div className="text-[13.5px] text-[#5C615B] mt-0.5">{ev.reason}</div>
+                      </div>
+                      <div className="font-mono-tabular text-[11.5px] text-[#7B807A] shrink-0">
+                        {new Date(ev.created_at).toLocaleString()}
+                      </div>
                     </div>
-                    <div className="text-[13.5px] text-[#5C615B] mt-0.5">{ev.reason}</div>
-                  </div>
-                  <div className="font-mono-tabular text-[11.5px] text-[#7B807A] shrink-0">
-                    {new Date(ev.created_at).toLocaleString()}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+                  ))
+                )}
+              </div>
+            }
+            bottom={
+              <div className="flex items-center justify-between text-[12.5px] text-[#5C615B]">
+                <span>Append-only audit trail · {auditEvents.length} recent event(s)</span>
+                <span>Isolated to {activeBiz.name}</span>
+              </div>
+            }
+          />
         )}
 
         {/* ==================== SETTINGS TAB ==================== */}
         {activeTab === 'settings' && (
           <div className="grid md:grid-cols-2 gap-6">
-            <div className="bg-white border border-[#0A0B0A]/12 p-6 space-y-4">
-              <div className="flex items-center gap-2 font-semibold text-[16px]">
-                <ShieldCheck className="w-4 h-4 text-[#146C43]" />
-                On-Chain Agent Identity (ERC-8004)
-              </div>
-              <p className="text-[13.5px] text-[#5C615B] leading-relaxed">
-                Veyra is registered on Celo Mainnet’s canonical ERC-8004 AgentIdentity registry.
-                Identity verifies agent provenance and never grants spending authority.
-              </p>
-              <div className="font-mono-tabular text-[12.5px] bg-[#F5F4EE] p-3 border border-[#0A0B0A]/10">
-                Agent ID: #10237 · Registry: 0x8004A169...9a432
-              </div>
-              <a
-                href="https://celoscan.io/tx/0x8a230f3b8afe9351e561e1005bae439857df95618da6e4c1f4d4e3a2b3b266a1"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-[13px] font-medium hover:underline"
-              >
-                View CeloScan registration proof <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            </div>
+            <ReceiptCard
+              top={
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 font-semibold text-[16px]">
+                    <ShieldCheck className="w-4 h-4 text-[#146C43]" />
+                    Verified Agent Identity (#10237)
+                  </div>
+                  <p className="text-[13.5px] text-[#5C615B] leading-relaxed">
+                    Veyra carries a live on-chain identity on Celo Mainnet. Identity proves agent
+                    provenance and never grants spending authority over your business treasury.
+                  </p>
+                </div>
+              }
+              bottom={
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="font-mono-tabular text-[#5C615B]">ERC-8004 · #10237</span>
+                  <a
+                    href="https://celoscan.io/tx/0x8a230f3b8afe9351e561e1005bae439857df95618da6e4c1f4d4e3a2b3b266a1"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 font-medium text-[#0A0B0A] hover:underline"
+                  >
+                    View on CeloScan <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              }
+            />
 
-            <div className="bg-white border border-[#0A0B0A]/12 p-6 space-y-4">
-              <div className="font-semibold text-[16px]">Operational Safety Controls</div>
-              <p className="text-[13.5px] text-[#5C615B]">
-                Pausing stops all automated debtor reminders and treasury executions for{' '}
-                <strong>{activeBiz.name}</strong> without affecting any other business you manage.
-              </p>
-              <button
-                type="button"
-                onClick={handleTogglePause}
-                className="px-5 py-2.5 text-[13.5px] font-semibold bg-[#0A0B0A] text-[#D7FF32]"
-              >
-                {activeBiz.agent_paused ? 'Resume Agent Operations' : 'Pause Agent Operations'}
-              </button>
-            </div>
+            <ReceiptCard
+              variant="dark"
+              top={
+                <div className="space-y-3">
+                  <div className="font-semibold text-[16px]">Operational Safety Controls</div>
+                  <p className="text-[13.5px] text-[#F5F4EE]/72 leading-relaxed">
+                    Pausing stops all automated debtor reminders and treasury executions for{' '}
+                    <strong className="text-[#F5F4EE]">{activeBiz.name}</strong> without affecting
+                    any other workspace.
+                  </p>
+                </div>
+              }
+              bottom={
+                <button
+                  type="button"
+                  onClick={handleTogglePause}
+                  className="w-full rounded-full py-3 px-5 text-[13.5px] font-semibold bg-[#D7FF32] text-[#0A0B0A]"
+                >
+                  {activeBiz.agent_paused ? 'Resume Agent Operations' : 'Pause Agent Operations'}
+                </button>
+              }
+            />
           </div>
         )}
       </main>
