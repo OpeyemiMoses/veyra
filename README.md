@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://youtu.be/OJT_PhwQxeo">Demo Video (2m 30s)</a> ·
   <a href="https://veyra-web-production-00c736eb.up.railway.app">Live App</a> ·
   <a href="https://veyra-api-production-178c1818.up.railway.app/api/v1/health">Live API Health</a> ·
   <a href="https://celoscan.io/address/0x5AFFDeC852B5015d0714601c1aa71E35917cc844">CeloScan Agent Wallet</a> ·
@@ -47,6 +48,7 @@
 
 | Surface | Live URL |
 | :--- | :--- |
+| **Demo Video (2m 30s)** | https://youtu.be/OJT_PhwQxeo |
 | **Landing Page** | https://veyra-web-production-00c736eb.up.railway.app |
 | **Owner Onboarding (`/connect`)** | https://veyra-web-production-00c736eb.up.railway.app/connect |
 | **Business Dashboard (`/dashboard`)** | https://veyra-web-production-00c736eb.up.railway.app/dashboard |
@@ -55,7 +57,7 @@
 | **Backend Health & Live Config** | https://veyra-api-production-178c1818.up.railway.app/api/v1/health |
 | **Live Integrations Probe (Celo + Textile + Altana)** | https://veyra-api-production-178c1818.up.railway.app/api/v1/health/live-integrations |
 
-> **Demo Video:** Not yet linked in this repository (will be added to the submission portal alongside this repo).
+> **Demo Video (2m 30s Walkthrough):** Watch live on YouTube at https://youtu.be/OJT_PhwQxeo — covers the full two-way WhatsApp collections flow, fixed Celo payment links, Textile FX v2 swap, external `cNGN` merchant payout to Victor's Tattoo, and Altana 1-tx session revocation (`403 POLICY_BLOCKED`).
 
 ### How to Evaluate (5-Minute Walkthrough)
 1. **Verify Live Production Health:** Open [`/api/v1/health`](https://veyra-api-production-178c1818.up.railway.app/api/v1/health) to confirm live `postgres`, `groq`, `celoRpc`, `erc8004AgentId: "10237"`, `erc8021AppCodes: ["altana", "celo_c871b50d856a", "veyra"]`, and `whatsappOutbound: "configured"`.
@@ -76,14 +78,15 @@ Every milestone below was executed and independently verified live on **Celo Mai
 
 | # | Milestone | Live On-Chain Details | CeloScan Proof |
 | :--- | :--- | :--- | :--- |
-| **1** | **Dedicated Altana Business Wallet** | Non-custodial EIP-7702 smart account (`1 Business = 1 Wallet`). Holds live `471.35 cNGN`, `1.03 USD₮`, `2.61 CELO` (`0` ledger drift). | [`0x5AFFDeC8...17cc844`](https://celoscan.io/address/0x5AFFDeC852B5015d0714601c1aa71E35917cc844) |
+| **1** | **Dedicated Altana Business Wallet** | Non-custodial EIP-7702 smart account (`1 Business = 1 Wallet`). Holds live `421.35 cNGN`, `1.03 USD₮`, `2.60 CELO` (`0` ledger drift). | [`0x5AFFDeC8...17cc844`](https://celoscan.io/address/0x5AFFDeC852B5015d0714601c1aa71E35917cc844) |
 | **2** | **ERC-8004 Agent Identity (`#10237`)** | Canonical registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` — Agent minted & metadata URI registered on-chain. | [Mint Tx](https://celoscan.io/tx/0x8a230f3b8afe9351e561e1005bae439857df95618da6e4c1f4d4e3a2b3b266a1) · [URI Tx](https://celoscan.io/tx/0x2ff72a1b0011cc27a0fec0b1911e41235bcb2bfb4bbd35c4d19a2e6be1ead66a) |
 | **3** | **Debtor Checkout Settlement** | Fixed-amount `1.500000 USD₮` checkout (`VEY-MYMBXOM6FU`) verified via ERC-20 `Transfer` log (`Block 84491057`, `log_index: 10`, replay blocked). | [Settlement Tx](https://celoscan.io/tx/0xdc1e940de0ae7c9e9fada8292ffc966e321457733e2e5c96a8197d5fe83de215) |
 | **4** | **Scoped Altana Session Key Grant** | `treasury_conversion` session restricted to `cNGN`, `USD₮`, and Textile Reactor `0xa9AA0a64...35b3`, daily cap, 24h expiry (`accountHasKey === true`). | [Grant Tx 1](https://celoscan.io/tx/0x65476c47ad2243eda24c6aaedf1f08d656249e0b039bfb4defd4e4170e9eca79) |
 | **5** | **Live Textile FX v2 Swap (`USD₮ → cNGN`)** | Scoped session executed atomic `approve + swap`: **`1.500000 USD₮ → 2,171.349270 cNGN`** (`0.000299 USD₮` fee, `0` post-swap drift). | [Swap Tx 1](https://celoscan.io/tx/0x1fcd1a319887ee030de2510ae2a6a6aa4d82c3bc935aabcea4bd6ed9b74ec685) |
 | **6** | **1-Tx On-Chain Session Revocation** | Owner revoked session key in 1 tx (`accountHasKey === false`); follow-up swap hard-blocked (`403 POLICY_BLOCKED`). | [Revoke Tx](https://celoscan.io/tx/0xc2c5a9ba61e220039ca4c563297344459930dd33dfe6bbaddd1b0b9a064405ca) |
 | **7** | **Live ERC-8021 Tagged Swap (`cNGN → USD₮`)** | Fresh 24h scoped session + atomic swap **`1,500.00 cNGN → 1.033104 USD₮`** — on-chain `parseAttribution` verified **`["altana", "celo_c871b50d856a", "veyra"]`**, `0` ledger drift. | [Grant Tx 2](https://celoscan.io/tx/0x5c358996307800dd38847f6d9d780d16f04305078f32c072ba9456200dacbe09) · [Tagged Swap Tx](https://celoscan.io/tx/0x405bea4e9c79c483a8ab27058506bf877fd2881eba3e23f3a2bb476e5e3693e6) |
-| **8** | **Live External Merchant `cNGN` Payout (Victor's Tattoo)** | Policy-capped external `cNGN` settlement of **`200.00 cNGN`** from Altana smart wallet to independent external merchant **Victor's Tattoo** (`0x78b7b043921ee70806c66905e31fc2d9e75455a6`, Block `84581445`) — `parseAttribution` verified **`["altana", "celo_c871b50d856a", "veyra"]`**, `0` ledger drift. | [Payout Tx](https://celoscan.io/tx/0x83843e4038ef9efa41b5295933a412585879f9eab984e04e677d159006d3e1fc) |
+| **8** | **Live External Merchant `cNGN` Payout 1 (Victor's Tattoo, Altana Session)** | Policy-capped external `cNGN` settlement of **`200.00 cNGN`** via Altana scoped session to independent external merchant **Victor's Tattoo** (`0x78b7b043921ee70806c66905e31fc2d9e75455a6`, Block `84581445`) — `parseAttribution` verified **`["altana", "celo_c871b50d856a", "veyra"]`**, `0` ledger drift. | [Payout Tx 1](https://celoscan.io/tx/0x83843e4038ef9efa41b5295933a412585879f9eab984e04e677d159006d3e1fc) |
+| **9** | **Live External Merchant `cNGN` Payout 2 (Direct Outer ERC-8021 Tail)** | Direct EIP-7702 smart account payout of **`50.00 cNGN`** (`250.00 cNGN` total paid to **Victor's Tattoo**, Block `84605529`) with `tx.input` ending directly in ERC-8021 Schema 0 magic suffix (`celo_c871b50d856a`, `0` ledger drift) — verified by Loops House on-chain indexer. | [Payout Tx 2](https://celoscan.io/tx/0x51782e00437fb0be3f885e61ed52909de0216fe0410bf7c140010870d30a9a3f) |
 
 #### Independently Verify ERC-8021 Attribution On-Chain
 ```bash
