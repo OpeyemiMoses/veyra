@@ -676,6 +676,32 @@ export async function executeSupplierPayout(params: {
     throw new ValidationError('Payout amount must be greater than zero');
   }
 
+  // Enforce owner-configurable daily payout cap from Settings policy (if set > 0)
+  const trPolicy = await getActivePolicy<TreasuryConversionPolicyConfig>(
+    params.businessId,
+    'treasury_conversion',
+  );
+  const configuredDailyCap = trPolicy.config.dailyPayoutCaps?.[params.asset];
+  if (typeof configuredDailyCap === 'number' && Number.isFinite(configuredDailyCap) && configuredDailyCap > 0) {
+    const capRaw = parseDecimalToUnits(String(configuredDailyCap), decimals);
+    const spent24hRes = await query<{ total_raw: string }>(
+      `SELECT COALESCE(SUM(amount_raw), 0)::text AS total_raw
+       FROM ledger_entries
+       WHERE business_id = $1
+         AND event_type = 'payout_debit'
+         AND asset = $2
+         AND created_at >= NOW() - INTERVAL '24 hours'`,
+      [params.businessId, params.asset],
+    );
+    const spent24hRaw = BigInt(spent24hRes.rows[0]?.total_raw ?? '0');
+    if (spent24hRaw + amountRaw > capRaw) {
+      const remainingRaw = capRaw > spent24hRaw ? capRaw - spent24hRaw : 0n;
+      throw new PolicyBlockedError(
+        `Daily ${params.asset} payout cap of ${configuredDailyCap.toLocaleString()} ${params.asset} exceeded (${formatUnitsToDecimal(remainingRaw, decimals)} ${params.asset} remaining in 24h window). Raise your cap in Settings.`,
+      );
+    }
+  }
+
   if (isNativeCelo) {
     const liveNative = await getOnChainNativeBalance(walletAddress);
     if (liveNative.balanceRaw < amountRaw + CELO_MIN_GAS_RESERVE_WEI) {

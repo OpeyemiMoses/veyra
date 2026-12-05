@@ -200,10 +200,54 @@ function floorRawUnitsToInput(raw: bigint, decimals: number, maxFracDigits: numb
   return trimmed ? `${whole.toString()}.${trimmed}` : whole.toString();
 }
 
+function decimalStringToRawBigInt(val: string, decimals: number): bigint | null {
+  const cleaned = val.replace(/,/g, '').trim();
+  if (!cleaned || !/^\d+(\.\d+)?$/.test(cleaned)) return null;
+  const [whole, frac = ''] = cleaned.split('.');
+  const paddedFrac = frac.slice(0, decimals).padEnd(decimals, '0');
+  return BigInt(whole) * (BigInt(10) ** BigInt(decimals)) + BigInt(paddedFrac || '0');
+}
+
+function getActiveSessionCapRaw(
+  asset: 'cNGN' | 'USDT' | 'CELO',
+  treasury: TreasuryOverview | null,
+  permissions: PermissionRow[],
+): { capRaw: bigint; period: string } | null {
+  const nowMs = Date.now();
+  const activePerms = permissions.filter(
+    (p) => p.status === 'active' && new Date(p.expires_at).getTime() > nowMs,
+  );
+  const activeSession =
+    activePerms.find((p) => p.permission_type === 'external_transfer') ||
+    activePerms.find((p) => p.permission_type === 'treasury_conversion');
+
+  const targetTokenLower =
+    asset === 'CELO'
+      ? CELO_NATIVE_ERC20_LOWER
+      : asset === 'cNGN'
+        ? (treasury?.verifiedOnChainBalances.cNGN?.contract || CNGN_DEFAULT_LOWER).toLowerCase()
+        : (treasury?.verifiedOnChainBalances.USDT?.contract || USDT_DEFAULT_LOWER).toLowerCase();
+
+  const limitsJson = activeSession?.limits_json as
+    | { spendLimits?: Array<{ token?: string; limitRaw?: string; period?: string }> }
+    | null
+    | undefined;
+  if (limitsJson?.spendLimits && Array.isArray(limitsJson.spendLimits)) {
+    const matching = limitsJson.spendLimits.find(
+      (s) => s.token && s.token.toLowerCase() === targetTokenLower && s.limitRaw,
+    );
+    if (matching?.limitRaw) {
+      return { capRaw: BigInt(matching.limitRaw), period: matching.period || 'day' };
+    }
+  }
+  return null;
+}
+
 function computeMaxSendablePayout(
   asset: 'cNGN' | 'USDT' | 'CELO',
   treasury: TreasuryOverview | null,
   permissions: PermissionRow[],
+  policies: PolicyRow[] = [],
 ): { amount: string; note: string; canSend: boolean } {
   if (!treasury) {
     return { amount: '0', note: 'Loading on-chain balances...', canSend: false };
@@ -233,41 +277,26 @@ function computeMaxSendablePayout(
     gasNote = asset === 'cNGN' ? '15 cNGN reserved for gas' : '0.03 USD₮ reserved for gas';
   }
 
-  const nowMs = Date.now();
-  const activePerms = permissions.filter(
-    (p) => p.status === 'active' && new Date(p.expires_at).getTime() > nowMs,
-  );
-  const activeSession =
-    activePerms.find((p) => p.permission_type === 'external_transfer') ||
-    activePerms.find((p) => p.permission_type === 'treasury_conversion');
+  let capNote = '';
+  const sessionCap = getActiveSessionCapRaw(asset, treasury, permissions);
+  if (sessionCap && sendableRaw > sessionCap.capRaw) {
+    sendableRaw = sessionCap.capRaw;
+    capNote = `capped by ${floorRawUnitsToInput(sessionCap.capRaw, decimals, maxFrac)} ${asset}/${sessionCap.period} session limit`;
+  }
 
-  const targetTokenLower =
-    asset === 'CELO'
-      ? CELO_NATIVE_ERC20_LOWER
-      : asset === 'cNGN'
-        ? (treasury.verifiedOnChainBalances.cNGN?.contract || CNGN_DEFAULT_LOWER).toLowerCase()
-        : (treasury.verifiedOnChainBalances.USDT?.contract || USDT_DEFAULT_LOWER).toLowerCase();
-
-  let sessionCapNote = '';
-  const limitsJson = activeSession?.limits_json as
-    | { spendLimits?: Array<{ token?: string; limitRaw?: string; period?: string }> }
-    | null
-    | undefined;
-  if (limitsJson?.spendLimits && Array.isArray(limitsJson.spendLimits)) {
-    const matching = limitsJson.spendLimits.find(
-      (s) => s.token && s.token.toLowerCase() === targetTokenLower && s.limitRaw,
-    );
-    if (matching?.limitRaw) {
-      const capRaw = BigInt(matching.limitRaw);
-      if (sendableRaw > capRaw) {
-        sendableRaw = capRaw;
-        sessionCapNote = `capped by ${floorRawUnitsToInput(capRaw, decimals, maxFrac)} ${asset}/${matching.period || 'day'} session limit`;
-      }
+  const trPolicyCfg = policies.find((p) => p.policy_type === 'treasury_conversion')
+    ?.configuration_json as { dailyPayoutCaps?: Record<string, number> } | undefined;
+  const policyCapNum = trPolicyCfg?.dailyPayoutCaps?.[asset];
+  if (typeof policyCapNum === 'number' && Number.isFinite(policyCapNum) && policyCapNum > 0) {
+    const policyCapRaw = decimalStringToRawBigInt(String(policyCapNum), decimals);
+    if (policyCapRaw !== null && sendableRaw > policyCapRaw) {
+      sendableRaw = policyCapRaw;
+      capNote = `capped by ${policyCapNum.toLocaleString()} ${asset}/day Settings limit`;
     }
   }
 
   const formatted = floorRawUnitsToInput(sendableRaw, decimals, maxFrac);
-  const details = [gasNote, sessionCapNote].filter(Boolean).join(' · ');
+  const details = [gasNote, capNote].filter(Boolean).join(' · ');
   return {
     amount: formatted,
     note: `Max sendable: ${formatted} ${asset}${details ? ` (${details})` : ''}`,
@@ -327,6 +356,13 @@ function DashboardContent() {
   const [ownerPhone, setOwnerPhone] = useState('');
   const [ownerPhoneSaving, setOwnerPhoneSaving] = useState(false);
   const [editingOwnerPhone, setEditingOwnerPhone] = useState(false);
+
+  // Owner-configurable Daily Payout Caps (stored in treasury_conversion policy)
+  const [capCngn, setCapCngn] = useState('');
+  const [capUsdt, setCapUsdt] = useState('');
+  const [capCelo, setCapCelo] = useState('');
+  const [editingPayoutCaps, setEditingPayoutCaps] = useState(false);
+  const [capsSaving, setCapsSaving] = useState(false);
 
   // Receivable creation + CSV preview
   const [showAddRecv, setShowAddRecv] = useState(false);
@@ -435,8 +471,14 @@ function DashboardContent() {
             if (typeof arrP.maxExtensionDays === 'number') setPolMaxExtDays(arrP.maxExtensionDays);
             if (typeof arrP.allowAutonomousInstalments === 'boolean') setPolAllowInstalments(arrP.allowAutonomousInstalments);
           }
-          if (trP && typeof trP.autoConvertOnCollection === 'boolean') {
-            setPolAutoConvert(trP.autoConvertOnCollection);
+          if (trP) {
+            if (typeof trP.autoConvertOnCollection === 'boolean') {
+              setPolAutoConvert(trP.autoConvertOnCollection);
+            }
+            const caps = trP.dailyPayoutCaps as Record<string, number> | undefined;
+            setCapCngn(caps?.cNGN && caps.cNGN > 0 ? String(caps.cNGN) : '');
+            setCapUsdt(caps?.USDT && caps.USDT > 0 ? String(caps.USDT) : '');
+            setCapCelo(caps?.CELO && caps.CELO > 0 ? String(caps.CELO) : '');
           }
         }
       } catch (err) {
@@ -903,6 +945,45 @@ function DashboardContent() {
       setNotice({ kind: 'err', text: err instanceof Error ? err.message : 'Failed to save policies' });
     } finally {
       setPolSaving(false);
+    }
+  }
+
+  async function handleSavePayoutCaps(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeBiz) return;
+    setCapsSaving(true);
+    try {
+      const trCfg =
+        policies.find((p) => p.policy_type === 'treasury_conversion')?.configuration_json ?? {};
+      const parsePositive = (v: string) => {
+        const n = Number(v.replace(/,/g, '').trim());
+        return Number.isFinite(n) && n > 0 ? n : undefined;
+      };
+      const nextCaps: Record<string, number> = {};
+      const cngnVal = parsePositive(capCngn);
+      const usdtVal = parsePositive(capUsdt);
+      const celoVal = parsePositive(capCelo);
+      if (cngnVal !== undefined) nextCaps.cNGN = cngnVal;
+      if (usdtVal !== undefined) nextCaps.USDT = usdtVal;
+      if (celoVal !== undefined) nextCaps.CELO = celoVal;
+
+      await apiRequest(`/api/v1/businesses/${activeBiz.id}/policies/treasury_conversion`, {
+        method: 'PATCH',
+        body: {
+          ...trCfg,
+          dailyPayoutCaps: nextCaps,
+        },
+      });
+      setEditingPayoutCaps(false);
+      setNotice({ kind: 'ok', text: 'Daily payout caps updated and enforced immediately.' });
+      await loadWorkspaceData(activeBiz.id);
+    } catch (err) {
+      setNotice({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Failed to save daily payout caps',
+      });
+    } finally {
+      setCapsSaving(false);
     }
   }
 
@@ -2000,6 +2081,7 @@ function DashboardContent() {
                                 payoutAsset,
                                 treasury,
                                 permissions,
+                                policies,
                               );
                               return (
                                 <div className="relative flex items-center">
@@ -2024,7 +2106,7 @@ function DashboardContent() {
                             })()}
                           </div>
                           <div className="text-[11px] text-[#5C615B] font-mono-tabular px-0.5">
-                            {computeMaxSendablePayout(payoutAsset, treasury, permissions).note}
+                            {computeMaxSendablePayout(payoutAsset, treasury, permissions, policies).note}
                           </div>
                         </div>
                         <input
@@ -2613,6 +2695,124 @@ function DashboardContent() {
                         className="rounded-full bg-[#0A0B0A] text-[#D7FF32] px-5 py-2 text-[13px] font-semibold disabled:opacity-50"
                       >
                         {polSaving ? 'Saving...' : 'Save Policy Version'}
+                      </button>
+                    </div>
+                  ) : undefined
+                }
+              />
+            </form>
+
+            {/* Configurable Daily Payout Caps (Collapsible once saved) */}
+            <form onSubmit={handleSavePayoutCaps}>
+              <ReceiptCard
+                top={
+                  <div className="space-y-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-[16px] font-semibold">Daily Payout Caps</h2>
+                          {!editingPayoutCaps && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#146C43]/12 text-[#146C43] text-[11px] font-semibold">
+                              Active
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[12.5px] text-[#5C615B] mt-0.5">
+                          Control how much cNGN, USD₮, or CELO can leave your wallet per 24h window.
+                          Leave blank to allow up to your on-chain Altana session ceiling.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setEditingPayoutCaps((v) => !v)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#0A0B0A]/14 bg-[#F5F4EE]/70 hover:border-[#0A0B0A] px-3.5 py-1.5 text-[12px] font-medium text-[#0A0B0A] transition-colors shrink-0"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        {editingPayoutCaps ? 'Cancel' : 'Edit'}
+                      </button>
+                    </div>
+
+                    {editingPayoutCaps ? (
+                      <div className="grid sm:grid-cols-3 gap-4 text-[13px] pt-1">
+                        <label className="space-y-1.5 block">
+                          <span className="text-[#5C615B]">Max cNGN / day</span>
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            placeholder="Full session cap"
+                            value={capCngn}
+                            onChange={(e) => setCapCngn(e.target.value)}
+                            className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
+                          />
+                        </label>
+                        <label className="space-y-1.5 block">
+                          <span className="text-[#5C615B]">Max USD₮ / day</span>
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            placeholder="Full session cap"
+                            value={capUsdt}
+                            onChange={(e) => setCapUsdt(e.target.value)}
+                            className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
+                          />
+                        </label>
+                        <label className="space-y-1.5 block">
+                          <span className="text-[#5C615B]">Max CELO / day</span>
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            placeholder="Full session cap"
+                            value={capCelo}
+                            onChange={(e) => setCapCelo(e.target.value)}
+                            className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
+                          />
+                        </label>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-2 text-[12px] font-mono-tabular">
+                        {(['cNGN', 'USDT', 'CELO'] as const).map((sym) => {
+                          const decimals = sym === 'CELO' ? 18 : 6;
+                          const maxFrac = sym === 'cNGN' ? 0 : 2;
+                          const customVal =
+                            sym === 'cNGN' ? capCngn : sym === 'USDT' ? capUsdt : capCelo;
+                          const sessionCap = getActiveSessionCapRaw(sym, treasury, permissions);
+                          const sessionStr = sessionCap
+                            ? Number(
+                                floorRawUnitsToInput(sessionCap.capRaw, decimals, maxFrac),
+                              ).toLocaleString()
+                            : 'No session';
+                          const display = customVal
+                            ? `${Number(customVal).toLocaleString()} ${sym}/day (policy)`
+                            : `${sessionStr} ${sym}/day (on-chain ceiling)`;
+                          return (
+                            <span
+                              key={sym}
+                              className="px-3 py-1.5 rounded-xl bg-[#F5F4EE] border border-[#0A0B0A]/10"
+                            >
+                              {display}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                }
+                bottom={
+                  editingPayoutCaps ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="text-[12px] text-[#5C615B]">
+                        Enforced immediately with zero gas · Hard ceiling set by your active Altana
+                        session key
+                      </span>
+                      <button
+                        type="submit"
+                        disabled={capsSaving}
+                        className="rounded-full bg-[#0A0B0A] text-[#D7FF32] px-5 py-2 text-[13px] font-semibold disabled:opacity-50"
+                      >
+                        {capsSaving ? 'Saving...' : 'Save Payout Caps'}
                       </button>
                     </div>
                   ) : undefined

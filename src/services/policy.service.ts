@@ -30,6 +30,11 @@ export interface TreasuryConversionPolicyConfig {
   maxFeeBps: number;
   maxQuoteAgeSeconds: number;
   requireApprovalAboveMinor: number;
+  dailyPayoutCaps?: {
+    cNGN?: number;
+    USDT?: number;
+    CELO?: number;
+  };
 }
 
 export interface CommunicationPolicyConfig {
