@@ -64,8 +64,8 @@ interface TreasuryOverview {
   explorerUrl: string;
   asOf: string;
   verifiedOnChainBalances: {
-    cNGN: { formatted: string; raw: string };
-    USDT: { formatted: string; raw: string };
+    cNGN: { formatted: string; raw: string; contract?: string };
+    USDT: { formatted: string; raw: string; contract?: string };
     CELO: { formatted: string; raw: string };
   };
   internalLedgerBalances: {
@@ -180,6 +180,99 @@ function formatAmount(raw: string | undefined | null, decimals = 2): string {
     minimumFractionDigits: Math.min(2, decimals),
     maximumFractionDigits: decimals,
   });
+}
+
+const CELO_NATIVE_ERC20_LOWER = '0x471ece3750da237f93b8e339c536989b8978a438';
+const CNGN_DEFAULT_LOWER = '0x17dbc4088b26397572c693622411521a21b3326b';
+const USDT_DEFAULT_LOWER = '0x48065fbbe25f71c9282ddf5e1cd6d6a887483d5e';
+const CELO_MAX_GAS_RESERVE_WEI = BigInt('150000000000000000'); // 0.15 CELO gas safety reserve
+const CNGN_FALLBACK_GAS_RESERVE = BigInt('15000000'); // 15 cNGN if CELO balance < 0.15
+const USDT_FALLBACK_GAS_RESERVE = BigInt('30000'); // 0.03 USDT if CELO balance < 0.15
+
+function floorRawUnitsToInput(raw: bigint, decimals: number, maxFracDigits: number): string {
+  if (raw <= BigInt(0)) return '0';
+  const scale = BigInt(10) ** BigInt(decimals);
+  const whole = raw / scale;
+  const rem = raw % scale;
+  if (maxFracDigits <= 0 || rem === BigInt(0)) return whole.toString();
+  const padded = rem.toString().padStart(decimals, '0').slice(0, maxFracDigits);
+  const trimmed = padded.replace(/0+$/, '');
+  return trimmed ? `${whole.toString()}.${trimmed}` : whole.toString();
+}
+
+function computeMaxSendablePayout(
+  asset: 'cNGN' | 'USDT' | 'CELO',
+  treasury: TreasuryOverview | null,
+  permissions: PermissionRow[],
+): { amount: string; note: string; canSend: boolean } {
+  if (!treasury) {
+    return { amount: '0', note: 'Loading on-chain balances...', canSend: false };
+  }
+
+  const decimals = asset === 'CELO' ? 18 : 6;
+  const maxFrac = asset === 'cNGN' ? 2 : 4;
+  const celoRaw = BigInt(treasury.verifiedOnChainBalances.CELO?.raw || '0');
+  const rawBalance = BigInt(treasury.verifiedOnChainBalances[asset]?.raw || '0');
+
+  let sendableRaw = rawBalance;
+  let gasNote = '';
+
+  if (asset === 'CELO') {
+    if (rawBalance > CELO_MAX_GAS_RESERVE_WEI) {
+      sendableRaw = rawBalance - CELO_MAX_GAS_RESERVE_WEI;
+      gasNote = '0.15 CELO reserved for gas';
+    } else {
+      sendableRaw = BigInt(0);
+      gasNote = 'Need >0.15 CELO to cover gas';
+    }
+  } else if (celoRaw >= CELO_MAX_GAS_RESERVE_WEI) {
+    gasNote = 'gas paid from CELO balance';
+  } else {
+    const reserve = asset === 'cNGN' ? CNGN_FALLBACK_GAS_RESERVE : USDT_FALLBACK_GAS_RESERVE;
+    sendableRaw = rawBalance > reserve ? rawBalance - reserve : BigInt(0);
+    gasNote = asset === 'cNGN' ? '15 cNGN reserved for gas' : '0.03 USD₮ reserved for gas';
+  }
+
+  const nowMs = Date.now();
+  const activePerms = permissions.filter(
+    (p) => p.status === 'active' && new Date(p.expires_at).getTime() > nowMs,
+  );
+  const activeSession =
+    activePerms.find((p) => p.permission_type === 'external_transfer') ||
+    activePerms.find((p) => p.permission_type === 'treasury_conversion');
+
+  const targetTokenLower =
+    asset === 'CELO'
+      ? CELO_NATIVE_ERC20_LOWER
+      : asset === 'cNGN'
+        ? (treasury.verifiedOnChainBalances.cNGN?.contract || CNGN_DEFAULT_LOWER).toLowerCase()
+        : (treasury.verifiedOnChainBalances.USDT?.contract || USDT_DEFAULT_LOWER).toLowerCase();
+
+  let sessionCapNote = '';
+  const limitsJson = activeSession?.limits_json as
+    | { spendLimits?: Array<{ token?: string; limitRaw?: string; period?: string }> }
+    | null
+    | undefined;
+  if (limitsJson?.spendLimits && Array.isArray(limitsJson.spendLimits)) {
+    const matching = limitsJson.spendLimits.find(
+      (s) => s.token && s.token.toLowerCase() === targetTokenLower && s.limitRaw,
+    );
+    if (matching?.limitRaw) {
+      const capRaw = BigInt(matching.limitRaw);
+      if (sendableRaw > capRaw) {
+        sendableRaw = capRaw;
+        sessionCapNote = `capped by ${floorRawUnitsToInput(capRaw, decimals, maxFrac)} ${asset}/${matching.period || 'day'} session limit`;
+      }
+    }
+  }
+
+  const formatted = floorRawUnitsToInput(sendableRaw, decimals, maxFrac);
+  const details = [gasNote, sessionCapNote].filter(Boolean).join(' · ');
+  return {
+    amount: formatted,
+    note: `Max sendable: ${formatted} ${asset}${details ? ` (${details})` : ''}`,
+    canSend: sendableRaw > BigInt(0),
+  };
 }
 
 function DashboardContent() {
@@ -1889,25 +1982,50 @@ function DashboardContent() {
                           onChange={(e) => setPayoutAddr(e.target.value)}
                           className="w-full min-w-0 rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/55 px-3.5 py-2.5 text-[13px] font-mono-tabular"
                         />
-                        <div className="grid grid-cols-2 gap-2.5">
-                          <select
-                            value={payoutAsset}
-                            onChange={(e) =>
-                              setPayoutAsset(e.target.value as 'cNGN' | 'USDT' | 'CELO')
-                            }
-                            className="w-full min-w-0 rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/55 px-3 py-2.5 text-[13.5px]"
-                          >
-                            <option value="cNGN">cNGN (Naira)</option>
-                            <option value="USDT">USD₮ (Dollars)</option>
-                            <option value="CELO">CELO (Native)</option>
-                          </select>
-                          <input
-                            required
-                            placeholder="Amount (e.g. 200)"
-                            value={payoutAmount}
-                            onChange={(e) => setPayoutAmount(e.target.value)}
-                            className="w-full min-w-0 rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/55 px-3.5 py-2.5 text-[13.5px] font-mono-tabular"
-                          />
+                        <div className="space-y-1.5">
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <select
+                              value={payoutAsset}
+                              onChange={(e) =>
+                                setPayoutAsset(e.target.value as 'cNGN' | 'USDT' | 'CELO')
+                              }
+                              className="w-full min-w-0 rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/55 px-3.5 py-2.5 text-[13.5px]"
+                            >
+                              <option value="cNGN">cNGN (Naira)</option>
+                              <option value="USDT">USD₮ (Dollars)</option>
+                              <option value="CELO">CELO (Native)</option>
+                            </select>
+                            {(() => {
+                              const maxInfo = computeMaxSendablePayout(
+                                payoutAsset,
+                                treasury,
+                                permissions,
+                              );
+                              return (
+                                <div className="relative flex items-center">
+                                  <input
+                                    required
+                                    placeholder="Amount (e.g. 200)"
+                                    value={payoutAmount}
+                                    onChange={(e) => setPayoutAmount(e.target.value)}
+                                    className="w-full min-w-0 rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/55 pl-3.5 pr-16 py-2.5 text-[13.5px] font-mono-tabular"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={!maxInfo.canSend}
+                                    onClick={() => setPayoutAmount(maxInfo.amount)}
+                                    title={maxInfo.note}
+                                    className="absolute right-2 rounded-lg bg-[#0A0B0A] text-[#D7FF32] hover:bg-[#1E221D] px-2.5 py-1 text-[11px] font-semibold tracking-wide transition-colors disabled:opacity-35"
+                                  >
+                                    MAX
+                                  </button>
+                                </div>
+                              );
+                            })()}
+                          </div>
+                          <div className="text-[11px] text-[#5C615B] font-mono-tabular px-0.5">
+                            {computeMaxSendablePayout(payoutAsset, treasury, permissions).note}
+                          </div>
                         </div>
                         <input
                           placeholder="Optional note (e.g. Packaging restock)"

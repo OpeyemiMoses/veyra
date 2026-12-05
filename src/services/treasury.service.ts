@@ -638,7 +638,7 @@ export async function listBusinessConversions(businessId: string) {
  * - Independently verifies the on-chain Transfer log and debits ledger_entries (0 drift).
  */
 const CELO_NATIVE_ERC20_ADDRESS: Address = '0x471EcE3750Da237f93B8E339c536989b8978a438';
-const CELO_MIN_GAS_RESERVE_WEI = 50_000_000_000_000_000n; // Reserve 0.05 CELO for future gas
+const CELO_MIN_GAS_RESERVE_WEI = 80_000_000_000_000_000n; // Reserve 0.08 CELO for relay & gas fees
 
 export type PayoutAssetSymbol = SupportedTokenSymbol | 'CELO';
 
@@ -680,7 +680,7 @@ export async function executeSupplierPayout(params: {
     const liveNative = await getOnChainNativeBalance(walletAddress);
     if (liveNative.balanceRaw < amountRaw + CELO_MIN_GAS_RESERVE_WEI) {
       throw new ValidationError(
-        `Insufficient CELO balance (${liveNative.balanceFormatted} CELO available; 0.05 CELO is reserved for gas).`,
+        `Insufficient CELO balance (${liveNative.balanceFormatted} CELO available; 0.08 CELO is reserved for gas).`,
       );
     }
   } else {
