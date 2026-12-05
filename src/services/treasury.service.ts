@@ -637,13 +637,18 @@ export async function listBusinessConversions(businessId: string) {
  * - Automatically tags the transaction with ERC-8021 (celo_c871b50d856a) via Altana client appCode.
  * - Independently verifies the on-chain Transfer log and debits ledger_entries (0 drift).
  */
+const CELO_NATIVE_ERC20_ADDRESS: Address = '0x471EcE3750Da237f93B8E339c536989b8978a438';
+const CELO_MIN_GAS_RESERVE_WEI = 50_000_000_000_000_000n; // Reserve 0.05 CELO for future gas
+
+export type PayoutAssetSymbol = SupportedTokenSymbol | 'CELO';
+
 export async function executeSupplierPayout(params: {
   businessId: string;
   actorId: string;
   actorType: 'owner' | 'operator' | 'agent';
   recipientAddress: Address;
   recipientName: string;
-  asset: SupportedTokenSymbol;
+  asset: PayoutAssetSymbol;
   amountDecimal: string;
   note?: string;
 }) {
@@ -660,17 +665,31 @@ export async function executeSupplierPayout(params: {
     throw new ValidationError('Recipient must be an external wallet address, not your own business wallet.');
   }
 
-  const tokenCfg = getTokenConfig(params.asset);
-  const amountRaw = parseDecimalToUnits(params.amountDecimal, tokenCfg.decimals);
+  const isNativeCelo = params.asset === 'CELO';
+  const contractAddress: Address = isNativeCelo
+    ? CELO_NATIVE_ERC20_ADDRESS
+    : getTokenConfig(params.asset as SupportedTokenSymbol).contractAddress;
+  const decimals = isNativeCelo ? 18 : getTokenConfig(params.asset as SupportedTokenSymbol).decimals;
+
+  const amountRaw = parseDecimalToUnits(params.amountDecimal, decimals);
   if (amountRaw <= 0n) {
     throw new ValidationError('Payout amount must be greater than zero');
   }
 
-  const liveBalance = await getOnChainTokenBalance(walletAddress, params.asset);
-  if (liveBalance.balanceRaw < amountRaw) {
-    throw new ValidationError(
-      `Insufficient verified ${params.asset} balance on Celo (${liveBalance.balanceFormatted} available).`,
-    );
+  if (isNativeCelo) {
+    const liveNative = await getOnChainNativeBalance(walletAddress);
+    if (liveNative.balanceRaw < amountRaw + CELO_MIN_GAS_RESERVE_WEI) {
+      throw new ValidationError(
+        `Insufficient CELO balance (${liveNative.balanceFormatted} CELO available; 0.05 CELO is reserved for gas).`,
+      );
+    }
+  } else {
+    const liveBalance = await getOnChainTokenBalance(walletAddress, params.asset as SupportedTokenSymbol);
+    if (liveBalance.balanceRaw < amountRaw) {
+      throw new ValidationError(
+        `Insufficient verified ${params.asset} balance on Celo (${liveBalance.balanceFormatted} available).`,
+      );
+    }
   }
 
   // Fail-closed: check live on-chain Altana session key (external_transfer or scoped treasury_conversion)
@@ -685,7 +704,7 @@ export async function executeSupplierPayout(params: {
   }
 
   const transferCall: Call = {
-    to: tokenCfg.contractAddress,
+    to: contractAddress,
     data: encodeFunctionData({
       abi: ERC20_APPROVE_ABI,
       functionName: 'transfer',
@@ -701,7 +720,9 @@ export async function executeSupplierPayout(params: {
       serializedSession: activeSession.serializedSession,
       encryptedPrivateKey: activeSession.encryptedPrivateKey,
       calls: [transferCall],
-      feeToken: ['0x0000000000000000000000000000000000000000', tokenCfg.contractAddress],
+      feeToken: isNativeCelo
+        ? ['0x0000000000000000000000000000000000000000']
+        : ['0x0000000000000000000000000000000000000000', contractAddress],
     });
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
@@ -735,11 +756,11 @@ export async function executeSupplierPayout(params: {
   const verified = await verifyErc20PaymentOnChain({
     txHash,
     expectedRecipient: params.recipientAddress,
-    expectedTokenContract: tokenCfg.contractAddress,
+    expectedTokenContract: contractAddress,
     minConfirmations: 1,
   });
 
-  const formattedAmount = formatUnitsToDecimal(amountRaw, tokenCfg.decimals);
+  const formattedAmount = formatUnitsToDecimal(amountRaw, decimals);
   const payoutRefId = crypto.randomUUID();
 
   await withTransaction(async (client) => {

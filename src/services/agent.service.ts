@@ -208,15 +208,15 @@ const OWNER_AGENT_TOOLS: LlmToolDefinition[] = [
     function: {
       name: 'send_supplier_payout',
       description:
-        'Send a policy-capped cNGN or USDT payout from the business Altana smart wallet to an external Celo recipient address (e.g. supplier, contractor, vendor) using the active Altana session key with ERC-8021 attribution. Only call when the owner explicitly provides recipientName, recipientAddress (0x...), asset (cNGN or USDT), and amountDecimal.',
+        'Send a policy-capped cNGN, USDT, or native CELO payout from the business Altana smart wallet to an external Celo recipient address (e.g. supplier, contractor, vendor) using the active Altana session key with ERC-8021 attribution. Only call when the owner explicitly provides recipientName, recipientAddress (0x...), asset (cNGN, USDT, or CELO), and amountDecimal.',
       parameters: {
         type: 'object',
         required: ['recipientName', 'recipientAddress', 'asset', 'amountDecimal'],
         properties: {
           recipientName: { type: 'string' },
           recipientAddress: { type: 'string', description: 'External 0x Celo wallet address' },
-          asset: { type: 'string', enum: ['cNGN', 'USDT'] },
-          amountDecimal: { type: 'string', description: 'Decimal amount string e.g. "200" or "0.50"' },
+          asset: { type: 'string', enum: ['cNGN', 'USDT', 'CELO'] },
+          amountDecimal: { type: 'string', description: 'Decimal amount string e.g. "200", "0.50", or "1"' },
           note: { type: 'string' },
         },
       },
@@ -449,13 +449,16 @@ async function executeOwnerTool(
       if (!/^0x[a-fA-F0-9]{40}$/.test(addr)) {
         return { error: 'Invalid recipientAddress: must be a 0x Celo wallet address.' };
       }
+      const rawAsset = String(args.asset ?? '').trim().toLowerCase();
+      const payoutAsset: 'cNGN' | 'USDT' | 'CELO' =
+        rawAsset === 'celo' ? 'CELO' : normalizeTokenInput(args.asset);
       return executeSupplierPayout({
         businessId,
         actorId: userId,
         actorType: 'owner',
         recipientName: String(args.recipientName ?? '').trim(),
         recipientAddress: addr as `0x${string}`,
-        asset: normalizeTokenInput(args.asset),
+        asset: payoutAsset,
         amountDecimal: String(args.amountDecimal ?? '').trim(),
         note: typeof args.note === 'string' ? args.note : undefined,
       });

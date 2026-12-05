@@ -19,6 +19,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
+import { VeyraLogo } from '@/components/VeyraLogo';
 import { VeyraMascot } from '@/components/VeyraMascot';
 import { ReceiptCard, ReceiptQrGraphic } from '@/components/ReceiptCard';
 import { apiRequest, getStoredAuthToken, setStoredAuthToken } from '@/lib/api';
@@ -262,7 +263,7 @@ function DashboardContent() {
   // Local Stablecoin Supplier Payout state (cNGN / USDT via Altana session key + ERC-8021)
   const [payoutName, setPayoutName] = useState('');
   const [payoutAddr, setPayoutAddr] = useState('');
-  const [payoutAsset, setPayoutAsset] = useState<'cNGN' | 'USDT'>('cNGN');
+  const [payoutAsset, setPayoutAsset] = useState<'cNGN' | 'USDT' | 'CELO'>('cNGN');
   const [payoutAmount, setPayoutAmount] = useState('100');
   const [payoutNote, setPayoutNote] = useState('');
   const [payoutBusy, setPayoutBusy] = useState(false);
@@ -1865,7 +1866,7 @@ function DashboardContent() {
                             Pay Supplier / External Payout
                           </div>
                           <p className="text-[12px] text-[#5C615B]">
-                            Send cNGN or USD₮ from your Altana smart wallet within session caps
+                            Send cNGN, USD₮, or CELO from your Altana smart wallet within session caps
                           </p>
                         </div>
                         <span className="text-[11px] font-mono-tabular px-2.5 py-1 rounded-full bg-[#0A0B0A] text-[#D7FF32]">
@@ -1891,11 +1892,14 @@ function DashboardContent() {
                         <div className="grid grid-cols-2 gap-2.5">
                           <select
                             value={payoutAsset}
-                            onChange={(e) => setPayoutAsset(e.target.value as 'cNGN' | 'USDT')}
+                            onChange={(e) =>
+                              setPayoutAsset(e.target.value as 'cNGN' | 'USDT' | 'CELO')
+                            }
                             className="w-full min-w-0 rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/55 px-3 py-2.5 text-[13.5px]"
                           >
                             <option value="cNGN">cNGN (Naira)</option>
                             <option value="USDT">USD₮ (Dollars)</option>
+                            <option value="CELO">CELO (Native)</option>
                           </select>
                           <input
                             required
@@ -2580,19 +2584,21 @@ function DashboardContent() {
         </div>
       )}
 
-      {/* Compact Sticky Hummingbird Chat FAB */}
+      {/* Compact Sticky Veyra Logo Chat FAB */}
       <Link
         href="/dashboard/chat"
         aria-label="Open Veyra Chat"
         title="Chat with Veyra"
         onMouseEnter={() => setFabHover(true)}
         onMouseLeave={() => setFabHover(false)}
-        className="fixed bottom-5 right-5 z-40 group flex items-center justify-center w-12 h-12 rounded-full bg-white border border-[#0A0B0A]/20 shadow-[0_12px_28px_-10px_rgba(10,11,10,0.32)] hover:scale-105 hover:border-[#0A0B0A] hover:bg-[#F5F4EE] transition-all duration-300"
+        className="fixed bottom-5 right-5 z-40 group flex items-center justify-center w-12 h-12 rounded-2xl bg-[#D7FF32] border border-[#0A0B0A]/25 shadow-[0_14px_30px_-10px_rgba(10,11,10,0.4)] hover:scale-105 hover:border-[#0A0B0A] transition-all duration-300"
       >
-        <VeyraMascot reaction={fabHover ? 'flutter' : 'idle'} size={34} />
+        <span className={fabHover ? 'scale-105 transition-transform' : 'transition-transform'}>
+          <VeyraLogo showWordmark={false} size="sm" />
+        </span>
         <span
           aria-hidden="true"
-          className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#D7FF32] border-2 border-[#0A0B0A]"
+          className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-[#0A0B0A] border-2 border-[#D7FF32]"
         />
       </Link>
     </div>

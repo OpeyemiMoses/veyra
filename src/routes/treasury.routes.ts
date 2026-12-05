@@ -92,7 +92,7 @@ treasuryRoutes.post(
       .object({
         recipientAddress: z.string().regex(/^0x[a-fA-F0-9]{40}$/) as z.ZodType<Address>,
         recipientName: z.string().min(2).max(120),
-        asset: z.enum(['cNGN', 'USDT']),
+        asset: z.enum(['cNGN', 'USDT', 'CELO']),
         amountDecimal: z.string().min(1),
         note: z.string().max(240).optional(),
       })
