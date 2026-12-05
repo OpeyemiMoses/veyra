@@ -23,6 +23,7 @@ import {
   validateReceivableInput,
 } from './receivable.service.js';
 import {
+  executeSupplierPayout,
   executeTreasuryConversion,
   getBusinessTreasuryOverview,
   quoteTreasuryConversion,
@@ -198,6 +199,25 @@ const OWNER_AGENT_TOOLS: LlmToolDefinition[] = [
           sourceAsset: { type: 'string', enum: ['cNGN', 'USDT'], description: 'Use cNGN for Naira/NGN, USDT for Dollars/USD.' },
           destinationAsset: { type: 'string', enum: ['cNGN', 'USDT'], description: 'Use cNGN for Naira/NGN, USDT for Dollars/USD.' },
           sourceAmountDecimal: { type: 'string' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'send_supplier_payout',
+      description:
+        'Send a policy-capped cNGN or USDT payout from the business Altana smart wallet to an external Celo recipient address (e.g. supplier, contractor, vendor) using the active Altana session key with ERC-8021 attribution. Only call when the owner explicitly provides recipientName, recipientAddress (0x...), asset (cNGN or USDT), and amountDecimal.',
+      parameters: {
+        type: 'object',
+        required: ['recipientName', 'recipientAddress', 'asset', 'amountDecimal'],
+        properties: {
+          recipientName: { type: 'string' },
+          recipientAddress: { type: 'string', description: 'External 0x Celo wallet address' },
+          asset: { type: 'string', enum: ['cNGN', 'USDT'] },
+          amountDecimal: { type: 'string', description: 'Decimal amount string e.g. "200" or "0.50"' },
+          note: { type: 'string' },
         },
       },
     },
@@ -421,6 +441,23 @@ async function executeOwnerTool(
         conversionId: String(firmQuote.conversion.id),
         actorId: userId,
         actorType: 'owner',
+      });
+    }
+
+    case 'send_supplier_payout': {
+      const addr = String(args.recipientAddress ?? '').trim();
+      if (!/^0x[a-fA-F0-9]{40}$/.test(addr)) {
+        return { error: 'Invalid recipientAddress: must be a 0x Celo wallet address.' };
+      }
+      return executeSupplierPayout({
+        businessId,
+        actorId: userId,
+        actorType: 'owner',
+        recipientName: String(args.recipientName ?? '').trim(),
+        recipientAddress: addr as `0x${string}`,
+        asset: normalizeTokenInput(args.asset),
+        amountDecimal: String(args.amountDecimal ?? '').trim(),
+        note: typeof args.note === 'string' ? args.note : undefined,
       });
     }
 

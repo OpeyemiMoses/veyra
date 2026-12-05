@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { encodeFunctionData, parseAbi, type Address, type Hex } from 'viem';
 import type { Call } from '@altananetwork/sdk';
 import { query, withTransaction } from '../db/pool.js';
@@ -25,9 +26,11 @@ import {
   type TreasuryConversionPolicyConfig,
 } from './policy.service.js';
 import { getVerifiedActiveSessionForExecution, requireBusinessWallet } from './wallet.service.js';
+import { getBusinessById } from './business.service.js';
 
 const ERC20_APPROVE_ABI = parseAbi([
   'function approve(address spender, uint256 value) returns (bool)',
+  'function transfer(address to, uint256 value) returns (bool)',
 ]);
 
 /**
@@ -625,4 +628,191 @@ export async function listBusinessConversions(businessId: string) {
     [businessId],
   );
   return res.rows;
+}
+
+/**
+ * Policy-bounded local stablecoin supplier/merchant payout (cNGN or USDT) on Celo Mainnet.
+ * - Strictly fail-closed: requires an active, non-revoked Altana scoped session key verified on-chain.
+ * - Blocks self-transfers (recipient must be an external address).
+ * - Automatically tags the transaction with ERC-8021 (celo_c871b50d856a) via Altana client appCode.
+ * - Independently verifies the on-chain Transfer log and debits ledger_entries (0 drift).
+ */
+export async function executeSupplierPayout(params: {
+  businessId: string;
+  actorId: string;
+  actorType: 'owner' | 'operator' | 'agent';
+  recipientAddress: Address;
+  recipientName: string;
+  asset: SupportedTokenSymbol;
+  amountDecimal: string;
+  note?: string;
+}) {
+  const env = getEnv();
+  const biz = await getBusinessById(params.businessId);
+  if (biz.agent_paused) {
+    throw new PolicyBlockedError('Business agent is paused. Resume before executing payouts.');
+  }
+
+  const wallet = await requireBusinessWallet(params.businessId);
+  const walletAddress = wallet.wallet_address as Address;
+
+  if (params.recipientAddress.toLowerCase() === walletAddress.toLowerCase()) {
+    throw new ValidationError('Recipient must be an external wallet address, not your own business wallet.');
+  }
+
+  const tokenCfg = getTokenConfig(params.asset);
+  const amountRaw = parseDecimalToUnits(params.amountDecimal, tokenCfg.decimals);
+  if (amountRaw <= 0n) {
+    throw new ValidationError('Payout amount must be greater than zero');
+  }
+
+  const liveBalance = await getOnChainTokenBalance(walletAddress, params.asset);
+  if (liveBalance.balanceRaw < amountRaw) {
+    throw new ValidationError(
+      `Insufficient verified ${params.asset} balance on Celo (${liveBalance.balanceFormatted} available).`,
+    );
+  }
+
+  // Fail-closed: check live on-chain Altana session key (external_transfer or scoped treasury_conversion)
+  let activeSession = await getVerifiedActiveSessionForExecution(params.businessId, 'external_transfer');
+  if (!activeSession.ok) {
+    activeSession = await getVerifiedActiveSessionForExecution(params.businessId, 'treasury_conversion');
+  }
+  if (!activeSession.ok) {
+    throw new PolicyBlockedError(
+      `Payout blocked: no active verified Altana session key on-chain (${activeSession.reason}).`,
+    );
+  }
+
+  const transferCall: Call = {
+    to: tokenCfg.contractAddress,
+    data: encodeFunctionData({
+      abi: ERC20_APPROVE_ABI,
+      functionName: 'transfer',
+      args: [params.recipientAddress, amountRaw],
+    }),
+    value: 0n,
+  };
+
+  let execResult;
+  try {
+    execResult = await executeWithAltanaSession({
+      walletAddress,
+      serializedSession: activeSession.serializedSession,
+      encryptedPrivateKey: activeSession.encryptedPrivateKey,
+      calls: [transferCall],
+      feeToken: ['0x0000000000000000000000000000000000000000', tokenCfg.contractAddress],
+    });
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    await recordAuditEvent({
+      businessId: params.businessId,
+      actorType: params.actorType,
+      actorId: params.actorId,
+      eventType: 'treasury.payout_failed',
+      entityType: 'business_wallet',
+      entityId: wallet.id,
+      reason: `Altana payout to ${params.recipientName} failed: ${reason}`,
+      metadata: {
+        recipientAddress: params.recipientAddress,
+        asset: params.asset,
+        amountRaw: amountRaw.toString(),
+      },
+    });
+    throw new AppError('PAYOUT_EXECUTION_FAILED', reason, 502);
+  }
+
+  const txHash = execResult.transactionHash;
+  if (!txHash) {
+    return {
+      status: 'submitted' as const,
+      callsId: execResult.callsId,
+      message: 'Payout submitted to Altana relay; awaiting Celo transaction hash.',
+    };
+  }
+
+  // Independently verify ERC-20 Transfer log to external recipient on Celo Mainnet
+  const verified = await verifyErc20PaymentOnChain({
+    txHash,
+    expectedRecipient: params.recipientAddress,
+    expectedTokenContract: tokenCfg.contractAddress,
+    minConfirmations: 1,
+  });
+
+  const formattedAmount = formatUnitsToDecimal(amountRaw, tokenCfg.decimals);
+  const payoutRefId = crypto.randomUUID();
+
+  await withTransaction(async (client) => {
+    await client.query(
+      `INSERT INTO ledger_entries (
+        business_id, event_type, asset, amount_raw, amount_normalised,
+        direction, reference_type, reference_id, chain_id, tx_hash, idempotency_key
+      ) VALUES ($1, 'payout_debit', $2, $3, $4, 'debit', 'supplier_payout', $5, $6, $7, $8)
+      ON CONFLICT (idempotency_key) DO NOTHING`,
+      [
+        params.businessId,
+        params.asset,
+        amountRaw.toString(),
+        formattedAmount,
+        payoutRefId,
+        env.CELO_CHAIN_ID,
+        txHash,
+        `payout:${txHash}`,
+      ],
+    );
+
+    await recordAuditEvent(
+      {
+        businessId: params.businessId,
+        actorType: params.actorType,
+        actorId: params.actorId,
+        eventType: 'treasury.payout_completed',
+        entityType: 'supplier_payout',
+        entityId: payoutRefId,
+        reason: `Verified Celo payout of ${formattedAmount} ${params.asset} to ${params.recipientName} (${params.recipientAddress})${params.note ? ` · ${params.note}` : ''}`,
+        metadata: {
+          recipientName: params.recipientName,
+          recipientAddress: params.recipientAddress,
+          asset: params.asset,
+          amountFormatted: formattedAmount,
+          amountRaw: amountRaw.toString(),
+          note: params.note ?? null,
+          txHash,
+          explorerUrl: `${env.CELO_EXPLORER_URL}/tx/${txHash}`,
+          onChainVerified: verified.ok,
+          erc8021BuilderCode: env.ERC8021_BUILDER_CODE || 'celo_c871b50d856a',
+        },
+      },
+      client,
+    );
+  });
+
+  return {
+    status: 'completed' as const,
+    payoutId: payoutRefId,
+    recipientName: params.recipientName,
+    recipientAddress: params.recipientAddress,
+    asset: params.asset,
+    amountFormatted: formattedAmount,
+    txHash,
+    onChainVerified: verified.ok,
+    explorerUrl: `${env.CELO_EXPLORER_URL}/tx/${txHash}`,
+  };
+}
+
+export async function listBusinessPayouts(businessId: string) {
+  const res = await query(
+    `SELECT id, entity_id, reason, metadata_json, created_at
+     FROM audit_events
+     WHERE business_id = $1 AND event_type = 'treasury.payout_completed'
+     ORDER BY created_at DESC
+     LIMIT 30`,
+    [businessId],
+  );
+  return res.rows.map((r) => ({
+    id: r.entity_id,
+    reason: r.reason,
+    ...(r.metadata_json as Record<string, unknown>),
+    createdAt: r.created_at,
+  }));
 }

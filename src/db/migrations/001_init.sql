@@ -278,7 +278,7 @@ CREATE TABLE IF NOT EXISTS ledger_entries (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   business_id UUID NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
   event_type TEXT NOT NULL CHECK (
-    event_type IN ('collection_credit', 'conversion_debit', 'conversion_credit', 'adjustment', 'overpayment_credit')
+    event_type IN ('collection_credit', 'conversion_debit', 'conversion_credit', 'payout_debit', 'adjustment', 'overpayment_credit')
   ),
   asset TEXT NOT NULL,
   amount_raw NUMERIC(78, 0) NOT NULL CHECK (amount_raw > 0),
