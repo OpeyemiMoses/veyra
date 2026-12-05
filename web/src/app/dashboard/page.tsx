@@ -12,6 +12,7 @@ import {
   ExternalLink,
   FileSpreadsheet,
   KeyRound,
+  Pencil,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -228,8 +229,10 @@ function DashboardContent() {
   const [polAllowInstalments, setPolAllowInstalments] = useState(true);
   const [polAutoConvert, setPolAutoConvert] = useState(false);
   const [polSaving, setPolSaving] = useState(false);
+  const [editingPolicies, setEditingPolicies] = useState(false);
   const [ownerPhone, setOwnerPhone] = useState('');
   const [ownerPhoneSaving, setOwnerPhoneSaving] = useState(false);
+  const [editingOwnerPhone, setEditingOwnerPhone] = useState(false);
 
   // Receivable creation + CSV preview
   const [showAddRecv, setShowAddRecv] = useState(false);
@@ -375,6 +378,9 @@ function DashboardContent() {
       .then(async ([res, meRes]) => {
         if (meRes.user?.whatsappPhone) {
           setOwnerPhone(meRes.user.whatsappPhone);
+          setEditingOwnerPhone(false);
+        } else {
+          setEditingOwnerPhone(true);
         }
         if (res.businesses.length === 0) {
           router.replace('/connect?newBusiness=1');
@@ -411,6 +417,7 @@ function DashboardContent() {
         },
       );
       if (res.user?.whatsappPhone) setOwnerPhone(res.user.whatsappPhone);
+      setEditingOwnerPhone(false);
       setNotice({
         kind: 'ok',
         text: 'Owner WhatsApp number saved. Messages from this number route straight to your Veyra agent.',
@@ -795,6 +802,7 @@ function DashboardContent() {
           },
         }),
       ]);
+      setEditingPolicies(false);
       setNotice({ kind: 'ok', text: 'Collection and treasury policies saved as new active versions.' });
       await loadWorkspaceData(activeBiz.id);
     } catch (err) {
@@ -2271,151 +2279,221 @@ function DashboardContent() {
               }
             />
 
-            {/* Owner WhatsApp Number */}
+            {/* Owner WhatsApp Number (Collapsible once saved) */}
             <form onSubmit={handleSaveOwnerPhone}>
               <ReceiptCard
                 top={
                   <div className="space-y-3">
-                    <div>
-                      <h2 className="text-[16px] font-semibold">Owner WhatsApp Number</h2>
-                      <p className="text-[12.5px] text-[#5C615B]">
-                        Messages sent from this WhatsApp number control your active business
-                        workspace directly, while debtor numbers route to your Collections feed.
-                      </p>
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-[16px] font-semibold">Owner WhatsApp Number</h2>
+                          {ownerPhone && !editingOwnerPhone && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#146C43]/12 text-[#146C43] text-[11px] font-semibold">
+                              Saved
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[12.5px] text-[#5C615B] mt-0.5">
+                          {editingOwnerPhone
+                            ? 'Messages sent from this WhatsApp number control your active business workspace directly, while debtor numbers route to your Collections feed.'
+                            : 'Owner commands from this WhatsApp number route directly to your Veyra agent.'}
+                        </p>
+                      </div>
+                      {ownerPhone && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingOwnerPhone((v) => !v)}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[#0A0B0A]/14 bg-[#F5F4EE]/70 hover:border-[#0A0B0A] px-3.5 py-1.5 text-[12px] font-medium text-[#0A0B0A] transition-colors shrink-0"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          {editingOwnerPhone ? 'Cancel' : 'Edit'}
+                        </button>
+                      )}
                     </div>
-                    <div className="flex flex-col sm:flex-row gap-3">
-                      <input
-                        type="tel"
-                        value={ownerPhone}
-                        onChange={(e) => setOwnerPhone(e.target.value)}
-                        placeholder="e.g. 2348012345678 or 08012345678"
-                        className="flex-1 min-w-0 rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2.5 text-[13.5px] font-mono-tabular"
-                      />
-                      <button
-                        type="submit"
-                        disabled={ownerPhoneSaving || !ownerPhone.trim()}
-                        className="rounded-full bg-[#0A0B0A] text-[#D7FF32] px-5 py-2.5 text-[13px] font-semibold disabled:opacity-50 shrink-0"
-                      >
-                        {ownerPhoneSaving ? 'Saving...' : 'Save Owner Number'}
-                      </button>
-                    </div>
+
+                    {editingOwnerPhone ? (
+                      <div className="flex flex-col sm:flex-row gap-3 pt-1">
+                        <input
+                          type="tel"
+                          value={ownerPhone}
+                          onChange={(e) => setOwnerPhone(e.target.value)}
+                          placeholder="e.g. 2348012345678 or 08012345678"
+                          className="flex-1 min-w-0 rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2.5 text-[13.5px] font-mono-tabular"
+                        />
+                        <button
+                          type="submit"
+                          disabled={ownerPhoneSaving || !ownerPhone.trim()}
+                          className="rounded-full bg-[#0A0B0A] text-[#D7FF32] px-5 py-2.5 text-[13px] font-semibold disabled:opacity-50 shrink-0"
+                        >
+                          {ownerPhoneSaving ? 'Saving...' : 'Save Owner Number'}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="inline-flex items-center gap-2 rounded-xl bg-[#F5F4EE] border border-[#0A0B0A]/10 px-3.5 py-2 font-mono-tabular text-[13.5px] text-[#0A0B0A]">
+                        <span>+{ownerPhone}</span>
+                      </div>
+                    )}
                   </div>
                 }
                 bottom={
-                  <span className="text-[12px] text-[#5C615B]">
-                    Stored in normalized international format (E.164 digits) for reliable WhatsApp
-                    owner routing.
-                  </span>
+                  editingOwnerPhone ? (
+                    <span className="text-[12px] text-[#5C615B]">
+                      Stored in normalized international format (E.164 digits) for reliable WhatsApp
+                      owner routing.
+                    </span>
+                  ) : undefined
                 }
               />
             </form>
 
-            {/* Editable Collection & Treasury Policy Guardrails */}
+            {/* Editable Collection & Treasury Policy Guardrails (Collapsible once saved) */}
             <form onSubmit={handleSavePolicies}>
               <ReceiptCard
                 top={
-                  <div className="space-y-5">
-                    <div>
-                      <h2 className="text-[16px] font-semibold">
-                        Collection & Treasury Policy Guardrails
-                      </h2>
-                      <p className="text-[12.5px] text-[#5C615B]">
-                        Veyra enforces these exact rules before messaging any debtor or converting
-                        collected funds
-                      </p>
-                    </div>
-                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 text-[13px]">
-                      <label className="space-y-1.5 block">
-                        <span className="text-[#5C615B]">Max reminders per invoice</span>
-                        <input
-                          type="number"
-                          min={1}
-                          max={15}
-                          value={polMaxReminders}
-                          onChange={(e) => setPolMaxReminders(Number(e.target.value))}
-                          className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
-                        />
-                      </label>
-                      <label className="space-y-1.5 block">
-                        <span className="text-[#5C615B]">Min hours between reminders</span>
-                        <input
-                          type="number"
-                          min={1}
-                          max={336}
-                          value={polCooldownHrs}
-                          onChange={(e) => setPolCooldownHrs(Number(e.target.value))}
-                          className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
-                        />
-                      </label>
-                      <label className="space-y-1.5 block">
-                        <span className="text-[#5C615B]">Max autonomous extension (days)</span>
-                        <input
-                          type="number"
-                          min={0}
-                          max={60}
-                          value={polMaxExtDays}
-                          onChange={(e) => setPolMaxExtDays(Number(e.target.value))}
-                          className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
-                        />
-                      </label>
-                      <label className="space-y-1.5 block">
-                        <span className="text-[#5C615B]">Quiet hours start (0–23h)</span>
-                        <input
-                          type="number"
-                          min={0}
-                          max={23}
-                          value={polQuietStart}
-                          onChange={(e) => setPolQuietStart(Number(e.target.value))}
-                          className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
-                        />
-                      </label>
-                      <label className="space-y-1.5 block">
-                        <span className="text-[#5C615B]">Quiet hours end (0–23h)</span>
-                        <input
-                          type="number"
-                          min={0}
-                          max={23}
-                          value={polQuietEnd}
-                          onChange={(e) => setPolQuietEnd(Number(e.target.value))}
-                          className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
-                        />
-                      </label>
-                      <div className="space-y-2.5 pt-1">
-                        <label className="flex items-center gap-2.5 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={polAllowInstalments}
-                            onChange={(e) => setPolAllowInstalments(e.target.checked)}
-                            className="w-4 h-4 accent-[#0A0B0A]"
-                          />
-                          <span className="text-[#0A0B0A]">Allow partial instalment plans</span>
-                        </label>
-                        <label className="flex items-center gap-2.5 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={polAutoConvert}
-                            onChange={(e) => setPolAutoConvert(e.target.checked)}
-                            className="w-4 h-4 accent-[#0A0B0A]"
-                          />
-                          <span className="text-[#0A0B0A]">Auto-convert USD₮ → cNGN on settle</span>
-                        </label>
+                  <div className="space-y-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-[16px] font-semibold">
+                            Collection & Treasury Policy Guardrails
+                          </h2>
+                          {!editingPolicies && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#146C43]/12 text-[#146C43] text-[11px] font-semibold">
+                              Active
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[12.5px] text-[#5C615B] mt-0.5">
+                          Veyra enforces these exact rules before messaging any debtor or converting
+                          collected funds
+                        </p>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => setEditingPolicies((v) => !v)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#0A0B0A]/14 bg-[#F5F4EE]/70 hover:border-[#0A0B0A] px-3.5 py-1.5 text-[12px] font-medium text-[#0A0B0A] transition-colors shrink-0"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        {editingPolicies ? 'Cancel' : 'Edit'}
+                      </button>
                     </div>
+
+                    {editingPolicies ? (
+                      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 text-[13px] pt-1">
+                        <label className="space-y-1.5 block">
+                          <span className="text-[#5C615B]">Max reminders per invoice</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={15}
+                            value={polMaxReminders}
+                            onChange={(e) => setPolMaxReminders(Number(e.target.value))}
+                            className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
+                          />
+                        </label>
+                        <label className="space-y-1.5 block">
+                          <span className="text-[#5C615B]">Min hours between reminders</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={336}
+                            value={polCooldownHrs}
+                            onChange={(e) => setPolCooldownHrs(Number(e.target.value))}
+                            className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
+                          />
+                        </label>
+                        <label className="space-y-1.5 block">
+                          <span className="text-[#5C615B]">Max autonomous extension (days)</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={60}
+                            value={polMaxExtDays}
+                            onChange={(e) => setPolMaxExtDays(Number(e.target.value))}
+                            className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
+                          />
+                        </label>
+                        <label className="space-y-1.5 block">
+                          <span className="text-[#5C615B]">Quiet hours start (0–23h)</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={23}
+                            value={polQuietStart}
+                            onChange={(e) => setPolQuietStart(Number(e.target.value))}
+                            className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
+                          />
+                        </label>
+                        <label className="space-y-1.5 block">
+                          <span className="text-[#5C615B]">Quiet hours end (0–23h)</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={23}
+                            value={polQuietEnd}
+                            onChange={(e) => setPolQuietEnd(Number(e.target.value))}
+                            className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/45 px-3.5 py-2 font-mono-tabular"
+                          />
+                        </label>
+                        <div className="space-y-2.5 pt-1">
+                          <label className="flex items-center gap-2.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={polAllowInstalments}
+                              onChange={(e) => setPolAllowInstalments(e.target.checked)}
+                              className="w-4 h-4 accent-[#0A0B0A]"
+                            />
+                            <span className="text-[#0A0B0A]">Allow partial instalment plans</span>
+                          </label>
+                          <label className="flex items-center gap-2.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={polAutoConvert}
+                              onChange={(e) => setPolAutoConvert(e.target.checked)}
+                              className="w-4 h-4 accent-[#0A0B0A]"
+                            />
+                            <span className="text-[#0A0B0A]">Auto-convert USD₮ → cNGN on settle</span>
+                          </label>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-2 text-[12px] font-mono-tabular">
+                        <span className="px-3 py-1.5 rounded-xl bg-[#F5F4EE] border border-[#0A0B0A]/10">
+                          Max {polMaxReminders} reminders · {polCooldownHrs}h gap
+                        </span>
+                        <span className="px-3 py-1.5 rounded-xl bg-[#F5F4EE] border border-[#0A0B0A]/10">
+                          Extension up to {polMaxExtDays}d
+                        </span>
+                        <span className="px-3 py-1.5 rounded-xl bg-[#F5F4EE] border border-[#0A0B0A]/10">
+                          Quiet {String(polQuietStart).padStart(2, '0')}:00–
+                          {String(polQuietEnd).padStart(2, '0')}:00
+                        </span>
+                        <span className="px-3 py-1.5 rounded-xl bg-[#F5F4EE] border border-[#0A0B0A]/10">
+                          Instalments: {polAllowInstalments ? 'On' : 'Off'}
+                        </span>
+                        <span className="px-3 py-1.5 rounded-xl bg-[#F5F4EE] border border-[#0A0B0A]/10">
+                          Auto-convert: {polAutoConvert ? 'On' : 'Off'}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 }
                 bottom={
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="text-[12.5px] text-[#5C615B]">
-                      Discounts & disputes always require explicit owner approval
-                    </span>
-                    <button
-                      type="submit"
-                      disabled={polSaving}
-                      className="rounded-full bg-[#0A0B0A] text-[#D7FF32] px-5 py-2 text-[13px] font-semibold disabled:opacity-50"
-                    >
-                      {polSaving ? 'Saving...' : 'Save Policy Version'}
-                    </button>
-                  </div>
+                  editingPolicies ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="text-[12.5px] text-[#5C615B]">
+                        Discounts & disputes always require explicit owner approval
+                      </span>
+                      <button
+                        type="submit"
+                        disabled={polSaving}
+                        className="rounded-full bg-[#0A0B0A] text-[#D7FF32] px-5 py-2 text-[13px] font-semibold disabled:opacity-50"
+                      >
+                        {polSaving ? 'Saving...' : 'Save Policy Version'}
+                      </button>
+                    </div>
+                  ) : undefined
                 }
               />
             </form>
