@@ -825,5 +825,19 @@ export async function processInboundWhatsAppWebhookMessage(
     }
   }
 
-  return { deduplicated: false, routedTo: 'unrecognized', replySent: false };
+  // 3. Unrecognized sender (neither a registered business owner nor an active debtor):
+  // politely let them know this number is not linked to a Veyra business yet.
+  const unlinkedReply =
+    "Hi! This WhatsApp number is not linked to a Veyra business workspace yet.\n\nTo connect your business, sign in or create an account at https://veyra-web-production-00c736eb.up.railway.app/connect and save this number under Settings -> Owner WhatsApp Number.";
+  try {
+    await whatsAppClient.sendTextMessage({ toPhone: normalizedFrom, text: unlinkedReply });
+    return { deduplicated: false, routedTo: 'unrecognized', replySent: true };
+  } catch (err) {
+    return {
+      deduplicated: false,
+      routedTo: 'unrecognized',
+      replySent: false,
+      replyError: err instanceof Error ? err.message : String(err),
+    };
+  }
 }

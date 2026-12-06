@@ -399,6 +399,13 @@ function DashboardContent() {
   } | null>(null);
   const [baileysResetting, setBaileysResetting] = useState(false);
 
+  // Collapsible list toggles ("See more" / "Show less") so long lists stay compact
+  const [showAllPermissions, setShowAllPermissions] = useState(false);
+  const [showAllPayouts, setShowAllPayouts] = useState(false);
+  const [showAllActivity, setShowAllActivity] = useState(false);
+  const [showAllApprovals, setShowAllApprovals] = useState(false);
+  const [showAllMessages, setShowAllMessages] = useState(false);
+
   // FX Preview & Convert state
   const [fxSource, setFxSource] = useState<'USDT' | 'cNGN'>('USDT');
   const [fxAmount, setFxAmount] = useState('5');
@@ -518,9 +525,9 @@ function DashboardContent() {
     return () => clearTimeout(t);
   }, [notice]);
 
-  // Poll Baileys QR/connection state cleanly while on Settings tab
+  // Fetch Baileys status on Settings & Collections tabs (and poll every 4s on Settings for QR updates)
   useEffect(() => {
-    if (activeTab !== 'settings' || bootLoading) return;
+    if ((activeTab !== 'settings' && activeTab !== 'collections') || bootLoading) return;
     let cancelled = false;
     const fetchWaStatus = async () => {
       try {
@@ -544,6 +551,11 @@ function DashboardContent() {
       }
     };
     void fetchWaStatus();
+    if (activeTab !== 'settings') {
+      return () => {
+        cancelled = true;
+      };
+    }
     const timer = setInterval(() => {
       void fetchWaStatus();
     }, 4000);
@@ -1672,18 +1684,40 @@ function DashboardContent() {
                     </div>
                   }
                   bottom={
-                    <button
-                      type="button"
-                      disabled={sweepBusy || activeBiz.agent_paused}
-                      onClick={handleRunSweep}
-                      className="w-full rounded-full bg-[#D7FF32] text-[#0A0B0A] py-3 px-5 text-[13.5px] font-semibold disabled:opacity-45"
-                    >
-                      {activeBiz.agent_paused
-                        ? 'Agent Paused (Resume in Settings)'
-                        : sweepBusy
-                          ? 'Running WhatsApp Sweep...'
-                          : 'Run Collection Sweep Now'}
-                    </button>
+                    <div className="space-y-2.5">
+                      <button
+                        type="button"
+                        disabled={sweepBusy || activeBiz.agent_paused}
+                        onClick={handleRunSweep}
+                        className="w-full rounded-full bg-[#D7FF32] text-[#0A0B0A] py-3 px-5 text-[13.5px] font-semibold disabled:opacity-45"
+                      >
+                        {activeBiz.agent_paused
+                          ? 'Agent Paused (Resume in Settings)'
+                          : sweepBusy
+                            ? 'Running WhatsApp Sweep...'
+                            : 'Run Collection Sweep Now'}
+                      </button>
+                      {!baileysCanManage &&
+                        (() => {
+                          const botDigits = (
+                            baileysInfo?.connectedPhone ||
+                            process.env.NEXT_PUBLIC_WHATSAPP_BOT_NUMBER ||
+                            '2348125325054'
+                          ).replace(/\D/g, '');
+                          if (!botDigits) return null;
+                          return (
+                            <a
+                              href={`https://wa.me/${botDigits}?text=${encodeURIComponent('Hi Veyra, show my business summary')}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="w-full inline-flex items-center justify-center gap-2 rounded-full border border-[#F5F4EE]/22 text-[#F5F4EE] hover:border-[#D7FF32] hover:text-[#D7FF32] py-2.5 px-5 text-[13px] font-medium transition-colors"
+                            >
+                              Message Veyra on WhatsApp
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          );
+                        })()}
+                    </div>
                   }
                 />
               </div>
@@ -1714,7 +1748,7 @@ function DashboardContent() {
                         </div>
                       ) : (
                         <div className="divide-y divide-[#0A0B0A]/8">
-                          {approvals.slice(0, 8).map((ap) => (
+                          {(showAllApprovals ? approvals : approvals.slice(0, 3)).map((ap) => (
                             <div key={ap.id} className="py-3.5 space-y-2">
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="font-mono-tabular text-[12px] font-semibold uppercase tracking-[0.04em] text-[#0A0B0A]">
@@ -1762,6 +1796,17 @@ function DashboardContent() {
                           ))}
                         </div>
                       )}
+                      {approvals.length > 3 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllApprovals((v) => !v)}
+                          className="w-full rounded-full border border-[#0A0B0A]/14 bg-[#F5F4EE]/70 hover:border-[#0A0B0A] py-2 text-[12.5px] font-medium text-[#0A0B0A] transition-colors"
+                        >
+                          {showAllApprovals
+                            ? 'Show less'
+                            : `See more (${approvals.length - 3} more)`}
+                        </button>
+                      )}
                     </div>
                   }
                   bottom={
@@ -1802,7 +1847,7 @@ function DashboardContent() {
                     </div>
                   ) : (
                     <div className="divide-y divide-[#0A0B0A]/8">
-                      {messages.map((m) => (
+                      {(showAllMessages ? messages : messages.slice(0, 4)).map((m) => (
                         <div key={m.id} className="py-4 space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2">
@@ -1834,6 +1879,17 @@ function DashboardContent() {
                         </div>
                       ))}
                     </div>
+                  )}
+                  {messages.length > 4 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllMessages((v) => !v)}
+                      className="w-full rounded-full border border-[#0A0B0A]/14 bg-[#F5F4EE]/70 hover:border-[#0A0B0A] py-2 text-[12.5px] font-medium text-[#0A0B0A] transition-colors"
+                    >
+                      {showAllMessages
+                        ? 'Show less'
+                        : `See more (${messages.length - 4} more)`}
+                    </button>
                   )}
                 </div>
               }
@@ -1934,7 +1990,7 @@ function DashboardContent() {
                       </p>
                     ) : (
                       <div className="divide-y divide-[#0A0B0A]/8">
-                        {permissions.map((perm) => (
+                        {(showAllPermissions ? permissions : permissions.slice(0, 3)).map((perm) => (
                           <div
                             key={perm.id}
                             className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -1997,6 +2053,17 @@ function DashboardContent() {
                         ))}
                       </div>
                     )}
+                    {permissions.length > 3 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllPermissions((v) => !v)}
+                        className="w-full rounded-full border border-[#0A0B0A]/14 bg-[#F5F4EE]/70 hover:border-[#0A0B0A] py-2 text-[12.5px] font-medium text-[#0A0B0A] transition-colors"
+                      >
+                        {showAllPermissions
+                          ? 'Show less'
+                          : `See more (${permissions.length - 3} more)`}
+                      </button>
+                    )}
                   </div>
                 }
                 bottom={
@@ -2020,7 +2087,7 @@ function DashboardContent() {
                         </span>
                       </div>
                       <div className="divide-y divide-[#0A0B0A]/8">
-                        {payoutHistory.slice(0, 6).map((p) => (
+                        {(showAllPayouts ? payoutHistory : payoutHistory.slice(0, 3)).map((p) => (
                           <div
                             key={p.id}
                             className="py-2.5 flex items-center justify-between gap-3 text-[13px]"
@@ -2051,6 +2118,17 @@ function DashboardContent() {
                           </div>
                         ))}
                       </div>
+                      {payoutHistory.length > 3 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllPayouts((v) => !v)}
+                          className="w-full rounded-full border border-[#0A0B0A]/14 bg-[#F5F4EE]/70 hover:border-[#0A0B0A] py-2 text-[12.5px] font-medium text-[#0A0B0A] transition-colors"
+                        >
+                          {showAllPayouts
+                            ? 'Show less'
+                            : `See more (${payoutHistory.length - 3} more)`}
+                        </button>
+                      )}
                     </div>
                   }
                   bottom={
@@ -2471,31 +2549,44 @@ function DashboardContent() {
         {activeTab === 'activity' && (
           <ReceiptCard
             top={
-              <div className="divide-y divide-[#0A0B0A]/8">
-                {auditEvents.length === 0 ? (
-                  <div className="py-10 text-center text-[#5C615B]">No activity recorded yet.</div>
-                ) : (
-                  auditEvents.map((ev) => (
-                    <div
-                      key={ev.id}
-                      className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono-tabular text-[12.5px] font-semibold text-[#0A0B0A]">
-                            {ev.event_type}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-[#F0EFEA] text-[11px] text-[#5C615B]">
-                            {ev.actor_type}
-                          </span>
+              <div className="space-y-3">
+                <div className="divide-y divide-[#0A0B0A]/8">
+                  {auditEvents.length === 0 ? (
+                    <div className="py-10 text-center text-[#5C615B]">No activity recorded yet.</div>
+                  ) : (
+                    (showAllActivity ? auditEvents : auditEvents.slice(0, 8)).map((ev) => (
+                      <div
+                        key={ev.id}
+                        className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono-tabular text-[12.5px] font-semibold text-[#0A0B0A]">
+                              {ev.event_type}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-[#F0EFEA] text-[11px] text-[#5C615B]">
+                              {ev.actor_type}
+                            </span>
+                          </div>
+                          <div className="text-[13.5px] text-[#5C615B] mt-0.5">{ev.reason}</div>
                         </div>
-                        <div className="text-[13.5px] text-[#5C615B] mt-0.5">{ev.reason}</div>
+                        <div className="font-mono-tabular text-[11.5px] text-[#7B807A] shrink-0">
+                          {new Date(ev.created_at).toLocaleString()}
+                        </div>
                       </div>
-                      <div className="font-mono-tabular text-[11.5px] text-[#7B807A] shrink-0">
-                        {new Date(ev.created_at).toLocaleString()}
-                      </div>
-                    </div>
-                  ))
+                    ))
+                  )}
+                </div>
+                {auditEvents.length > 8 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllActivity((v) => !v)}
+                    className="w-full rounded-full border border-[#0A0B0A]/14 bg-[#F5F4EE]/70 hover:border-[#0A0B0A] py-2 text-[12.5px] font-medium text-[#0A0B0A] transition-colors"
+                  >
+                    {showAllActivity
+                      ? 'Show less'
+                      : `See more (${auditEvents.length - 8} more)`}
+                  </button>
                 )}
               </div>
             }
