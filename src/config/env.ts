@@ -63,7 +63,7 @@ const envSchema = z.object({
   WHATSAPP_VERIFY_TOKEN: z.string().optional().default(''),
   WHATSAPP_APP_SECRET: z.string().optional().default(''),
 
-  // Kill switches
+  // Kill switches & background collection scheduler
   TREASURY_CONVERSIONS_ENABLED: z
     .string()
     .transform((v) => v !== 'false')
@@ -72,6 +72,7 @@ const envSchema = z.object({
     .string()
     .transform((v) => v !== 'false')
     .default('true'),
+  COLLECTION_SWEEP_INTERVAL_MINUTES: z.coerce.number().int().min(0).max(1440).default(0),
 });
 
 export type Env = z.infer<typeof envSchema>;

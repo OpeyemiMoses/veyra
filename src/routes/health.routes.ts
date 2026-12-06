@@ -8,6 +8,7 @@ import {
 import { getCeloChainHealth } from '../integrations/celo/client.js';
 import { getAltanaAppCodes, getAltanaFeeCurrencies, getAltanaNetwork } from '../integrations/altana/client.js';
 import { textileFxClient } from '../integrations/textile/client.js';
+import { getCollectionSchedulerStatus } from '../services/scheduler.service.js';
 
 export const healthRoutes = new Hono();
 
@@ -31,6 +32,7 @@ healthRoutes.get('/health', async (c) => {
         ? 'configured'
         : 'awaiting_app_secret',
     },
+    scheduler: getCollectionSchedulerStatus(),
   });
 });
 

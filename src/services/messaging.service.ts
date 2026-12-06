@@ -3,6 +3,7 @@ import { DENOMINATIONS, type SupportedDenomination } from '../config/assets.js';
 import { llmProvider } from '../integrations/llm/groq.js';
 import { whatsAppClient } from '../integrations/whatsapp/client.js';
 import { sha256Hex } from '../lib/crypto.js';
+import { toIsoDate } from '../lib/date.js';
 import { formatUnitsToDecimal } from '../lib/money.js';
 import { NotFoundError, PolicyBlockedError } from '../lib/errors.js';
 import { createNotification, recordAuditEvent } from './audit.service.js';
@@ -134,10 +135,7 @@ export async function sendCollectionWhatsAppMessage(params: {
     String(row.outstanding_amount_minor),
     DENOMINATIONS[denom].minorDecimals,
   );
-  const dueDateStr =
-    row.due_date instanceof Date
-      ? row.due_date.toISOString().slice(0, 10)
-      : String(row.due_date).slice(0, 10);
+  const dueDateStr = toIsoDate(row.due_date);
 
   // Transparent, warm automated assistant message (Decision 06)
   const assetHint =

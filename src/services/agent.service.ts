@@ -4,6 +4,7 @@ import { llmProvider } from '../integrations/llm/groq.js';
 import type { LlmMessage, LlmToolDefinition } from '../integrations/llm/provider.js';
 import { whatsAppClient, type WhatsAppInboundMessage } from '../integrations/whatsapp/client.js';
 import { normalizePhoneNumber, sha256Hex } from '../lib/crypto.js';
+import { toIsoDate } from '../lib/date.js';
 import { listAuditEvents } from './audit.service.js';
 import { findOwnerByWhatsAppPhone } from './auth.service.js';
 import { getBusinessById, setBusinessAgentPaused } from './business.service.js';
@@ -291,10 +292,10 @@ async function executeOwnerTool(
         phone: r.debtor_phone,
         denomination: r.denomination,
         outstanding: formatCleanAmount(String(Number(r.outstanding_amount_minor) / 100), 2),
-        dueDate: String(r.due_date).slice(0, 10),
+        dueDate: toIsoDate(r.due_date),
         status: r.status,
         asset: r.preferred_settlement_asset,
-        promisedDate: r.promised_payment_date ? String(r.promised_payment_date).slice(0, 10) : null,
+        promisedDate: r.promised_payment_date ? toIsoDate(r.promised_payment_date) : null,
       }));
     }
 

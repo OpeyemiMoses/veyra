@@ -2,6 +2,7 @@ import type { Address } from 'viem';
 import { query } from '../db/pool.js';
 import { DENOMINATIONS, type SupportedDenomination } from '../config/assets.js';
 import { getOnChainTokenBalance } from '../integrations/celo/client.js';
+import { toIsoDate } from '../lib/date.js';
 import { formatUnitsToDecimal, tokenRawToMinorUnits } from '../lib/money.js';
 import { getBusinessWallet } from './wallet.service.js';
 
@@ -124,8 +125,8 @@ export async function getCashflowBriefing(
       continue;
     }
 
-    const dueStr = String(r.due_date).slice(0, 10);
-    const promisedStr = r.promised_payment_date ? String(r.promised_payment_date).slice(0, 10) : null;
+    const dueStr = toIsoDate(r.due_date);
+    const promisedStr = r.promised_payment_date ? toIsoDate(r.promised_payment_date) : null;
 
     if (promisedStr && promisedStr <= cutoffDate) {
       promisedInHorizonMinor += outstanding;

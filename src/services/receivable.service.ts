@@ -7,6 +7,7 @@ import {
   type SupportedTokenSymbol,
 } from '../config/assets.js';
 import { normalizePhoneNumber } from '../lib/crypto.js';
+import { toIsoDate } from '../lib/date.js';
 import { formatUnitsToDecimal, parseDecimalToUnits } from '../lib/money.js';
 import { NotFoundError, ValidationError } from '../lib/errors.js';
 import { recordAuditEvent } from './audit.service.js';
@@ -342,7 +343,7 @@ export async function calculateCollectionPriorities(businessId: string): Promise
         outstandingMinor: outstandingMinor.toString(),
         outstandingFormatted: formatUnitsToDecimal(outstandingMinor, DENOMINATIONS[denom].minorDecimals),
         denomination: denom,
-        dueDate: String(row.due_date).slice(0, 10),
+        dueDate: toIsoDate(row.due_date),
         daysOverdue,
         status: row.status,
         priorityScore: overrideScore,
@@ -362,13 +363,13 @@ export async function calculateCollectionPriorities(businessId: string): Promise
       // 2. Urgency / days overdue (peaks around 1-30 days overdue where recoverability is high, tapers for stale debt)
       if (daysOverdue > 0 && daysOverdue <= 14) {
         score += 30;
-        factors.push(`Recently overdue (${daysOverdue}d) — high recovery window`);
+        factors.push(`Recently overdue (${daysOverdue}d): high recovery window`);
       } else if (daysOverdue > 14 && daysOverdue <= 45) {
         score += 25;
-        factors.push(`Overdue (${daysOverdue}d) — escalating risk`);
+        factors.push(`Overdue (${daysOverdue}d): escalating risk`);
       } else if (daysOverdue > 45) {
         score += 18;
-        factors.push(`Long overdue (${daysOverdue}d) — elevated non-recovery risk`);
+        factors.push(`Long overdue (${daysOverdue}d): elevated non-recovery risk`);
       } else if (daysOverdue >= -3) {
         score += 15;
         factors.push(`Due within ${Math.abs(daysOverdue)} day(s)`);
@@ -388,10 +389,10 @@ export async function calculateCollectionPriorities(businessId: string): Promise
         );
         if (promisedDaysDiff > 0) {
           score += 15;
-          factors.push(`Promised date (${String(row.promised_payment_date).slice(0, 10)}) passed without verified payment`);
+          factors.push(`Promised date (${toIsoDate(row.promised_payment_date)}) passed without verified payment`);
         } else if (promisedDaysDiff >= -2) {
           score += 10;
-          factors.push(`Promised payment date is imminent (${String(row.promised_payment_date).slice(0, 10)})`);
+          factors.push(`Promised payment date is imminent (${toIsoDate(row.promised_payment_date)})`);
         }
       }
 
@@ -416,7 +417,7 @@ export async function calculateCollectionPriorities(businessId: string): Promise
       outstandingMinor: outstandingMinor.toString(),
       outstandingFormatted: formatUnitsToDecimal(outstandingMinor, DENOMINATIONS[denom].minorDecimals),
       denomination: denom,
-      dueDate: String(row.due_date).slice(0, 10),
+      dueDate: toIsoDate(row.due_date),
       daysOverdue,
       status: row.status,
       priorityScore: score,

@@ -56,6 +56,7 @@
 | **Live Settled Checkout Proof Slip** | https://veyra-web-production-00c736eb.up.railway.app/pay/VEY-MYMBXOM6FU |
 | **Backend Health & Live Config** | https://veyra-api-production-178c1818.up.railway.app/api/v1/health |
 | **Live Integrations Probe (Celo + Textile + Altana)** | https://veyra-api-production-178c1818.up.railway.app/api/v1/health/live-integrations |
+| **Altana SDK Product Review Issue (`#197`)** | https://github.com/altananetwork/altana-sdk/issues/197 |
 
 > **Demo Video (2m 30s Walkthrough):** Watch live on YouTube at https://youtu.be/OJT_PhwQxeo. Covers the full two-way WhatsApp collections flow, fixed Celo payment links, Textile FX v2 swap, external `cNGN` merchant payout to Victor's Tattoo, and Altana 1-tx session revocation (`403 POLICY_BLOCKED`).
 
@@ -117,8 +118,10 @@ Verified end-to-end across two real phones on **Meta WhatsApp Cloud API `v23.0`*
 | **5** | **Dispute Auto-Pause + Resolution** (*"This invoice is wrong, some items were damaged"*) | Classified `disputes_debt`, flipped invoice to `disputed`, paused reminders, surfaced in **Owner Approvals**; owner clicked **Approve** → invoice re-activated & resolution notice delivered/read on WhatsApp. |
 
 ### Testing Evidence
-- **Automated Test Suite (`npm test` / Vitest):** **`12 / 12` tests passing** (`3/3` test files, zero mocks, live PostgreSQL + Celo Mainnet + Textile FX v2 + Altana + Groq).
+- **Unit & Date Normalization Tests:** **`8 / 8` tests passing** (`tests/money.test.ts`, `tests/policy.test.ts`, `tests/date.test.ts`).
+- **Live End-to-End Integration Suite (`npm test` / Vitest):** **`14 / 14` tests passing** across `4 / 4` test files (zero mocks, live PostgreSQL + Celo Mainnet + Textile FX v2 + Altana + Groq).
 - **Production Builds:** Backend `tsc` (`npm run build`) and Frontend Next.js 15 (`cd web && npm run build`) both pass with 0 TypeScript or lint errors.
+- **Altana SDK Product Review:** Published reproducible production review ([Issue `#197`](https://github.com/altananetwork/altana-sdk/issues/197)) covering Celo KeyStore registration costs, `feeToken` gas priority, `provisionAlso` defaults, parameter validation, multi-tenant ERC-8004 support, and outer ERC-8021 calldata tailing.
 
 ### Important Notes for Judges
 - **WhatsApp Sandbox Constraint:** The connected Meta Cloud API test number (`+1 555-169-3319`) uses a permanent System User token and processes real two-way webhooks, but Meta restricts sandbox outbound delivery to 5 whitelisted test numbers until live Meta Business Verification + Utility Template approval is completed. The full **Veyra Chat** and **Collections** experience works immediately for any user via the web dashboard (`/dashboard` and `/dashboard/chat`).
@@ -151,7 +154,7 @@ Veyra combines a conversational AI operator with strict deterministic financial 
 
 | Feature | How It Works | Why It Matters |
 | :--- | :--- | :--- |
-| **Two-Way WhatsApp Collections & Negotiation** | Meta Cloud API `v23.0` webhook routes owner messages to the Owner Agent and debtor replies through a prompt-injection-hardened intent classifier (`willing_to_pay`, `needs_more_time`, `requests_partial_payment`, `requests_discount`, `disputes_debt`, `claims_already_paid`, `opt_out`). | Automates follow-ups and instalment plans while pausing immediately on disputes or `STOP` opt-outs and notifying debtors when owners approve/reject escalations. |
+| **Two-Way WhatsApp Collections & Scheduled Sweeps** | Meta Cloud API `v23.0` webhook routes owner messages to the Owner Agent and debtor replies through a prompt-injection-hardened intent classifier (`willing_to_pay`, `needs_more_time`, `requests_partial_payment`, `requests_discount`, `disputes_debt`, `claims_already_paid`, `opt_out`), paired with an in-process background scheduler (`COLLECTION_SWEEP_INTERVAL_MINUTES=60` in production) for hands-free periodic sweeps. | Automates follow-ups and instalment plans on a steady cadence while pausing immediately on disputes or `STOP` opt-outs and notifying debtors when owners approve/reject escalations. |
 | **Fixed-Amount Celo Checkout (`cNGN` \| `USD₮`)** | Generates shareable `/pay/[reference]` links with live Textile FX v2 cross-currency preview, auto-polling Celo confirmation (`15×2s`), replay protection (`UNIQUE(chain_id, tx_hash, log_index)`), and automatic ERC-8021 `celo_c871b50d856a` calldata tagging. | Debtors can pay in Naira (`cNGN`) or Dollars (`USD₮`) with one wallet click; owners get verifiable on-chain finality instead of screenshots. |
 | **Dedicated Altana Smart Wallets & Scoped Sessions** | Provisions an isolated EIP-7702 Altana smart account per business. Owner authorizes restricted `treasury_conversion` session keys (allowlist + spend cap + expiry) verified on-chain via `accountHasKey` + `getKey`, revocable in 1 tx. | Eliminates pooled custody risk and guarantees the agent can never move funds outside owner-approved contracts and caps. |
 | **Decoupled Textile FX v2 Swaps & Multi-Asset Supplier Payouts (`cNGN` / `USD₮` / `CELO`)** | Quotes and executes atomic `approve + swap` (`cNGN ↔ USD₮`) via Textile FX v2 AND policy-capped external payouts in `cNGN`, `USD₮`, or native `CELO` (via Celo's native ERC-20 interface `0x471EcE...a438`) through `POST /api/v1/businesses/:id/treasury/payout` and the `send_supplier_payout` agent tool. Includes an inline gas-safe **`MAX`** button (reserving `0.15 CELO` for relay/gas fees) and Settings-configurable 24h **Daily Payout Caps**. | Lets businesses hedge Naira/Dollar liquidity and settle real local merchants (verified live with **Victor's Tattoo**) without getting blocked by hardcoded caps or running out of gas, while blocking self-transfers and keeping `0` ledger drift. |
@@ -326,6 +329,7 @@ Key backend variables (see [`.env.example`](.env.example)):
 - `GROQ_API_KEY` & `GROQ_MODEL` (`openai/gpt-oss-120b`)
 - `CELO_CHAIN_ID=42220`, `CELO_RPC_URL=https://forno.celo.org`, `ALTANA_CHAIN=celo`
 - `ERC8021_BUILDER_CODE=celo_c871b50d856a`, `ERC8004_AGENT_ID=10237`
+- `COLLECTION_SWEEP_INTERVAL_MINUTES=60` (set `> 0` to enable periodic background collection sweeps across active workspaces; `0` disables background polling)
 - `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`
 
 Key frontend variables (`web/.env.local`):
@@ -389,8 +393,9 @@ Verified against the live production stack with **zero mocks**:
 | :--- | :--- | :--- |
 | **Deterministic BigInt Money Unit Tests** | `tests/money.test.ts` | **3 / 3 passed** |
 | **Policy Guardrails & Escalation Unit Tests** | `tests/policy.test.ts` | **3 / 3 passed** |
+| **PostgreSQL Date Serialization Tests** | `tests/date.test.ts` | **2 / 2 passed** |
 | **Live End-to-End Integration Suite** (Celo RPC, Altana wallet provisioning, Textile FX v2 quote, tenant isolation, Groq tool execution, Meta HMAC verification) | `tests/integration.live.test.ts` | **6 / 6 passed** |
-| **Total Vitest Suite** | `npm test` | **12 / 12 passed (100%)** |
+| **Total Vitest Suite** | `npm test` | **14 / 14 passed (100%)** |
 | **Backend Type Check & Build** | `npm run build` | **0 errors** |
 | **Frontend Next.js 15 Build & Lint** | `cd web && npm run build` | **0 errors** |
 | **Celo Mainnet End-to-End Money Loop** | Checkout → Grant → Bi-directional Swaps (`USD₮ ↔ cNGN`) → Revoke → ERC-8021 Verification | **Verified live (`0` ledger drift)** |
@@ -407,13 +412,13 @@ Verified against the live production stack with **zero mocks**:
 - Fixed-amount Celo checkout (`/pay/[reference]`) with live `cNGN | USD₮` currency switcher, auto-polling confirmation, and replay-proof on-chain verification.
 - Scoped Altana session grant, Celo KeyStore 7-day registration (`0x54253d31...`), live bi-directional Textile FX v2 swaps (`USD₮ ↔ cNGN`), and 1-tx on-chain revocation with fail-closed proof.
 - Multi-asset policy-capped external supplier/merchant payouts (`cNGN`, `USD₮`, and native `CELO`) with inline gas-safe **`MAX`** button, Settings-configurable 24h daily payout caps, and verified live Celo Mainnet payouts to three independent local merchants: **Victor's Tattoo** (`250.00 cNGN`), **Josh Hair Saloon** (`150.00 cNGN`), and **Grace Nails** (`150.00 cNGN`, `550.00 cNGN` total, `0` drift).
-- Full two-way Meta WhatsApp Cloud API collections, autonomous sweep, Owner Approvals queue with outbound decision replies, persistent `/dashboard/chat`, official Veyra SVG favicon & Chat FAB, cash-flow Outlook, obligations, and affordability checks.
+- Full two-way Meta WhatsApp Cloud API collections, autonomous & scheduled background collection sweeps (`COLLECTION_SWEEP_INTERVAL_MINUTES`), Owner Approvals queue with outbound decision replies, persistent `/dashboard/chat`, official Veyra SVG favicon & Chat FAB, cash-flow Outlook, obligations, and affordability checks.
+- Published `@altananetwork/sdk` production engineering review ([Issue `#197`](https://github.com/altananetwork/altana-sdk/issues/197)).
 
 ### In Progress
 - Live Meta Business Verification and WhatsApp Utility Template approval for unrestricted public production messaging beyond Meta's 5-recipient sandbox.
 
 ### Planned
-- Scheduled background collection sweeps and automated due-date reminder crons.
 - Optional Textile FX Partner API Key integration for zero-prompt automated post-collection conversion.
 - Additional regional Celo stablecoin corridors beyond `cNGN ↔ USD₮`.
 
