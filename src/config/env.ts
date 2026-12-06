@@ -57,6 +57,7 @@ const envSchema = z.object({
 
   // WhatsApp Transport ('meta' = official Meta Cloud API, 'baileys' = linked WhatsApp Web Multi-Device via Postgres)
   WHATSAPP_PROVIDER: z.enum(['meta', 'baileys']).default('meta'),
+  WHATSAPP_ADMIN_BUSINESS_ID: z.string().optional().default(''),
   WHATSAPP_API_VERSION: z.string().default('v23.0'),
   WHATSAPP_ACCESS_TOKEN: z.string().optional().default(''),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional().default(''),

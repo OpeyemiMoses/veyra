@@ -5,31 +5,59 @@ import { getBaileysStatus, resetBaileysSession } from '../integrations/whatsapp/
 import { whatsAppClient } from '../integrations/whatsapp/client.js';
 import { processInboundWhatsAppWebhookMessage } from '../services/agent.service.js';
 import { requireAuth, type AppVariables } from '../middleware/auth.middleware.js';
-import { UnauthorizedError } from '../lib/errors.js';
+import { ForbiddenError, UnauthorizedError } from '../lib/errors.js';
 
 export const whatsappRoutes = new Hono<{ Variables: AppVariables }>();
 
+async function isWhatsAppOperator(userId: string, activeBusinessId: string | null): Promise<boolean> {
+  const adminBusinessId = getEnv().WHATSAPP_ADMIN_BUSINESS_ID.trim();
+  if (!adminBusinessId) return true;
+  if (activeBusinessId === adminBusinessId) return true;
+  const { rows } = await query<{ role: string }>(
+    `SELECT role FROM business_memberships WHERE user_id = $1 AND business_id = $2 LIMIT 1`,
+    [userId, adminBusinessId],
+  );
+  return rows.length > 0;
+}
+
 /**
  * Authenticated Baileys WhatsApp linking status & QR code (used in Dashboard Settings).
+ * Only the platform operator receives the QR code and permission to relink the shared bot number.
  */
-whatsappRoutes.get('/whatsapp/baileys/status', requireAuth, (c) => {
+whatsappRoutes.get('/whatsapp/baileys/status', requireAuth, async (c) => {
   const env = getEnv();
+  const user = c.get('user');
+  const canManage = await isWhatsAppOperator(user.id, user.activeBusinessId);
+  const status = getBaileysStatus();
   return c.json({
     provider: env.WHATSAPP_PROVIDER,
-    baileys: getBaileysStatus(),
+    canManage,
+    baileys: canManage
+      ? status
+      : {
+          status: status.status,
+          connectedPhone: status.connectedPhone,
+          qrDataUrl: null,
+          lastError: null,
+        },
   });
 });
 
 /**
- * Reset Baileys session in PostgreSQL and generate a fresh QR code.
+ * Reset Baileys session in PostgreSQL and generate a fresh QR code (operator only).
  */
 whatsappRoutes.post('/whatsapp/baileys/reset', requireAuth, async (c) => {
   const env = getEnv();
   if (env.WHATSAPP_PROVIDER !== 'baileys') {
     return c.json({ provider: env.WHATSAPP_PROVIDER, message: 'WHATSAPP_PROVIDER is not set to baileys' }, 400);
   }
+  const user = c.get('user');
+  const canManage = await isWhatsAppOperator(user.id, user.activeBusinessId);
+  if (!canManage) {
+    throw new ForbiddenError('Only the platform operator can relink the shared WhatsApp bot number');
+  }
   await resetBaileysSession();
-  return c.json({ ok: true, baileys: getBaileysStatus() });
+  return c.json({ ok: true, canManage: true, baileys: getBaileysStatus() });
 });
 
 /**
