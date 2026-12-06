@@ -379,6 +379,15 @@ function DashboardContent() {
     validRows: Array<{ rowNumber: number; normalized: Record<string, unknown> }>;
   } | null>(null);
 
+  // Off-chain settlement confirmation modal state
+  const [offchainTarget, setOffchainTarget] = useState<ReceivableRow | null>(null);
+  const [offchainMethod, setOffchainMethod] = useState<'bank_transfer' | 'cash' | 'pos' | 'other'>(
+    'bank_transfer',
+  );
+  const [offchainRef, setOffchainRef] = useState('');
+  const [offchainNotify, setOffchainNotify] = useState(true);
+  const [offchainBusy, setOffchainBusy] = useState(false);
+
   // FX Preview & Convert state
   const [fxSource, setFxSource] = useState<'USDT' | 'cNGN'>('USDT');
   const [fxAmount, setFxAmount] = useState('5');
@@ -660,35 +669,42 @@ function DashboardContent() {
     }
   }
 
-  async function handleMarkPaidOffChain(r: ReceivableRow) {
-    if (!activeBiz) return;
-    const confirmed = window.confirm(
-      `Confirm that ${r.debtor_name} paid ${formatMinor(r.outstanding_amount_minor, r.denomination)} directly via bank transfer or cash?\n\nThis marks the invoice paid and stops reminders without altering your on-chain Celo treasury balance.`,
-    );
-    if (!confirmed) return;
-    const refInput = window.prompt('Optional bank transfer reference or note (leave blank to skip):', '') ?? '';
+  function openOffchainModal(r: ReceivableRow) {
+    setOffchainTarget(r);
+    setOffchainMethod('bank_transfer');
+    setOffchainRef('');
+    setOffchainNotify(true);
+  }
+
+  async function handleConfirmOffChainSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeBiz || !offchainTarget) return;
+    setOffchainBusy(true);
     try {
       const res = await apiRequest<{ settledFormatted: string; method: string }>(
-        `/api/v1/businesses/${activeBiz.id}/receivables/${r.id}/mark-paid-offchain`,
+        `/api/v1/businesses/${activeBiz.id}/receivables/${offchainTarget.id}/mark-paid-offchain`,
         {
           method: 'POST',
           body: {
-            method: 'bank_transfer',
-            ...(refInput.trim() ? { reference: refInput.trim() } : {}),
-            notifyDebtor: true,
+            method: offchainMethod,
+            ...(offchainRef.trim() ? { reference: offchainRef.trim() } : {}),
+            notifyDebtor: offchainNotify,
           },
         },
       );
       setNotice({
         kind: 'ok',
-        text: `Marked ${r.debtor_name} paid off-chain (${r.denomination} ${res.settledFormatted}). Reminders stopped; on-chain Celo drift stays 0.`,
+        text: `Marked ${offchainTarget.debtor_name} paid off-chain (${offchainTarget.denomination} ${res.settledFormatted}). Reminders stopped; on-chain Celo drift stays 0.`,
       });
+      setOffchainTarget(null);
       await loadWorkspaceData(activeBiz.id);
     } catch (err) {
       setNotice({
         kind: 'err',
         text: err instanceof Error ? err.message : 'Failed to confirm off-chain payment',
       });
+    } finally {
+      setOffchainBusy(false);
     }
   }
 
@@ -1492,7 +1508,7 @@ function DashboardContent() {
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => handleMarkPaidOffChain(r)}
+                                    onClick={() => openOffchainModal(r)}
                                     title="Confirm direct bank transfer or cash payment without touching on-chain Celo balance"
                                     className="text-[12px] font-medium px-3 py-1 rounded-full border border-[#146C43]/30 text-[#146C43] hover:bg-[#146C43] hover:text-white transition-colors"
                                   >
@@ -2943,6 +2959,139 @@ function DashboardContent() {
           </div>
         )}
       </main>
+
+      {/* Confirm Off-Chain Payment Modal */}
+      {offchainTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm off-chain payment"
+          onClick={() => !offchainBusy && setOffchainTarget(null)}
+          className="fixed inset-0 z-50 bg-[#0A0B0A]/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <form
+            onSubmit={handleConfirmOffChainSubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md"
+          >
+            <ReceiptCard
+              top={
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <span className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#146C43] font-semibold">
+                        Owner Confirmation Required
+                      </span>
+                      <h3 className="mt-0.5 text-[18px] font-semibold text-[#0A0B0A]">
+                        Confirm Off-Chain Payment
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={offchainBusy}
+                      onClick={() => setOffchainTarget(null)}
+                      aria-label="Close modal"
+                      className="w-8 h-8 rounded-full border border-[#0A0B0A]/12 flex items-center justify-center text-[#5C615B] hover:border-[#0A0B0A] hover:text-[#0A0B0A]"
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <div className="rounded-xl bg-[#F5F4EE] border border-[#0A0B0A]/10 px-4 py-3 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-[13.5px] font-semibold text-[#0A0B0A]">
+                        {offchainTarget.debtor_name}
+                      </div>
+                      <div className="text-[12px] text-[#5C615B]">
+                        Due {String(offchainTarget.due_date).slice(0, 10)}
+                      </div>
+                    </div>
+                    <div className="font-mono-tabular text-[18px] font-semibold text-[#0A0B0A]">
+                      {formatMinor(
+                        offchainTarget.outstanding_amount_minor,
+                        offchainTarget.denomination,
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="text-[12px] font-medium text-[#5C615B]">Payment method</span>
+                    <div className="grid grid-cols-4 gap-2">
+                      {(
+                        [
+                          ['bank_transfer', 'Bank'],
+                          ['cash', 'Cash'],
+                          ['pos', 'POS'],
+                          ['other', 'Other'],
+                        ] as const
+                      ).map(([val, label]) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setOffchainMethod(val)}
+                          className={`rounded-xl py-2 text-[12px] font-medium border transition-colors ${
+                            offchainMethod === val
+                              ? 'bg-[#0A0B0A] text-[#D7FF32] border-[#0A0B0A]'
+                              : 'bg-[#F5F4EE]/60 text-[#0A0B0A] border-[#0A0B0A]/14 hover:border-[#0A0B0A]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <label className="block space-y-1.5">
+                    <span className="text-[12px] font-medium text-[#5C615B]">
+                      Bank reference / receipt note (optional)
+                    </span>
+                    <input
+                      value={offchainRef}
+                      onChange={(e) => setOffchainRef(e.target.value)}
+                      placeholder="e.g. GTBank transfer ref or cash received in store"
+                      className="w-full rounded-xl border border-[#0A0B0A]/14 bg-[#F5F4EE]/55 px-3.5 py-2.5 text-[13px]"
+                    />
+                  </label>
+
+                  <label className="flex items-center gap-2.5 text-[12.5px] text-[#0A0B0A] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={offchainNotify}
+                      onChange={(e) => setOffchainNotify(e.target.checked)}
+                      className="w-4 h-4 accent-[#0A0B0A]"
+                    />
+                    <span>Send payment confirmation to customer on WhatsApp</span>
+                  </label>
+
+                  <p className="text-[11.5px] font-mono-tabular text-[#5C615B] leading-relaxed">
+                    Clears invoice, expires open Celo pay links, and stops reminders. On-chain Celo
+                    treasury balance stays untouched (0 drift).
+                  </p>
+                </div>
+              }
+              bottom={
+                <div className="flex items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    disabled={offchainBusy}
+                    onClick={() => setOffchainTarget(null)}
+                    className="rounded-full border border-[#0A0B0A]/16 px-4 py-2 text-[13px] font-medium text-[#0A0B0A] hover:border-[#0A0B0A]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={offchainBusy}
+                    className="rounded-full bg-[#0A0B0A] text-[#D7FF32] px-5 py-2 text-[13px] font-semibold disabled:opacity-50"
+                  >
+                    {offchainBusy ? 'Confirming...' : 'Confirm Paid Off-Chain'}
+                  </button>
+                </div>
+              }
+            />
+          </form>
+        </div>
+      )}
 
       {/* Auto-Dismissing Floating Toast */}
       {notice && (
