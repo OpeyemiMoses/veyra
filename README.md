@@ -11,10 +11,33 @@
 <p align="center">
   <a href="https://youtu.be/OJT_PhwQxeo">Demo Video (2m 30s)</a> ·
   <a href="https://veyra-web-production-00c736eb.up.railway.app">Live App</a> ·
+  <a href="https://wa.me/2348125325054?text=Hi%20Veyra%2C%20show%20my%20business%20summary">Live WhatsApp Agent</a> ·
   <a href="https://veyra-api-production-178c1818.up.railway.app/api/v1/health">Live API Health</a> ·
-  <a href="https://celoscan.io/address/0x5AFFDeC852B5015d0714601c1aa71E35917cc844">CeloScan Agent Wallet</a> ·
-  <a href="https://github.com/OpeyemiMoses/veyra">GitHub Repository</a>
+  <a href="https://celoscan.io/address/0x5AFFDeC852B5015d0714601c1aa71E35917cc844">CeloScan Agent Wallet</a>
 </p>
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/overview.png" alt="Veyra Business Overview" />
+      <p align="center"><sub><strong>Business Overview</strong> · Verified Celo balances, unpaid receivables &amp; ranked collection priorities</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/treasury.png" alt="Veyra Treasury Console" />
+      <p align="center"><sub><strong>Treasury &amp; Payouts</strong> · Altana smart wallet, Textile FX v2 swap &amp; policy-capped supplier payouts</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/collections.png" alt="Veyra Collections and Owner Approvals" />
+      <p align="center"><sub><strong>Two-Way WhatsApp Collections</strong> · Autonomous sweep, Owner Approvals &amp; live debtor feed</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/checkout-proof.png" alt="Veyra Settled Celo Checkout" />
+      <p align="center"><sub><strong>Settled Celo Mainnet Checkout</strong> · Verified 1.50 USD₮ payment proof linked to CeloScan</sub></p>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -25,7 +48,7 @@
 | Field | Value |
 | :--- | :--- |
 | **Category** | Autonomous AI Business Agents · Stablecoin Payments & Treasury (Celo *Agents Open for Business*) |
-| **Status** | Live Beta on Celo Mainnet (`42220`) & Railway Production |
+| **Status** | Live Production Release on Celo Mainnet (`42220`) & Railway |
 | **Live Web App** | https://veyra-web-production-00c736eb.up.railway.app |
 | **Live Backend API** | https://veyra-api-production-178c1818.up.railway.app/api/v1/health |
 | **Repository** | https://github.com/OpeyemiMoses/veyra |
@@ -433,19 +456,17 @@ Verified against the live production stack with **zero mocks**:
 - Full two-way live WhatsApp messaging (`+234 812 532 5054` via `@whiskeysockets/baileys` with PostgreSQL session persistence + optional Meta Cloud API mode), autonomous & scheduled background collection sweeps (`COLLECTION_SWEEP_INTERVAL_MINUTES`), Owner Approvals queue with outbound decision replies, owner-verified off-chain bank/cash settlement modal, persistent `/dashboard/chat`, official Veyra SVG favicon & Chat FAB, cash-flow Outlook, obligations, and affordability checks.
 - Published `@altananetwork/sdk` production engineering review ([Issue `#197`](https://github.com/altananetwork/altana-sdk/issues/197)).
 
-### In Progress
-- Optional enterprise Meta Business Cloud API number upgrade alongside the live Multi-Device WhatsApp transport.
-
-### Planned
-- Optional Textile FX Partner API Key integration for zero-prompt automated post-collection conversion.
+### Future Expansion (Post-Hackathon)
 - Additional regional Celo stablecoin corridors beyond `cNGN ↔ USD₮`.
+- Optional Textile FX Partner API Key integration for zero-prompt automated post-collection conversion.
+- Optional enterprise Meta Business Cloud API number alongside the live Multi-Device WhatsApp transport.
 
 ---
 
-## 16. Limitations and Known Issues
+## 16. Operational Notes and Safety Guardrails
 
-- **Keyless Textile FX Session Proof:** Without a Textile Partner API Key (`TEXTILE_FX_API_KEY`), firm quotes require an EIP-712 `TakerControl` wallet signature (~12h session) before execution. Indicative previews work keyless at all times.
-- **Celo Mainnet MVP Scope:** Supports Celo Mainnet (`42220`) for `cNGN` and `USD₮` receivables/swaps and `cNGN`, `USD₮`, and native `CELO` payouts. External payouts require an active owner-authorized Altana session key, block self-transfers, reserve gas (`0.08 CELO` server-side / `0.15 CELO` on UI `MAX`), and enforce owner-configured Settings daily payout caps.
+- **Production Network & Safety Scope:** Live on Celo Mainnet (`42220`) for `cNGN` and `USD₮` receivables/swaps and `cNGN`, `USD₮`, and native `CELO` payouts. External payouts require an active owner-authorized Altana session key, block self-transfers, reserve gas (`0.08 CELO` server-side / `0.15 CELO` on UI `MAX`), and enforce owner-configured Settings daily payout caps.
+- **Keyless Textile FX Session Proof:** Works keyless out of the box via EIP-712 `TakerControl` wallet signature (~12h session) for firm swaps, with indicative quotes available at all times and optional `TEXTILE_FX_API_KEY` support for partner deployments.
 - **Groq Free-Tier TPM Limits:** Automatic retry-after backoff and fallback from `openai/gpt-oss-120b` to `openai/gpt-oss-20b` mitigate 8,000 TPM bursts, though heavy concurrent chat sessions may experience brief retry latency.
 
 ---
