@@ -54,6 +54,7 @@
 | **Business Dashboard (`/dashboard`)** | https://veyra-web-production-00c736eb.up.railway.app/dashboard |
 | **Dedicated Agent Chat (`/dashboard/chat`)** | https://veyra-web-production-00c736eb.up.railway.app/dashboard/chat |
 | **Live Settled Checkout Proof Slip** | https://veyra-web-production-00c736eb.up.railway.app/pay/VEY-MYMBXOM6FU |
+| **Privacy Policy (Meta Live Mode Ready)** | https://veyra-web-production-00c736eb.up.railway.app/privacy |
 | **Backend Health & Live Config** | https://veyra-api-production-178c1818.up.railway.app/api/v1/health |
 | **Live Integrations Probe (Celo + Textile + Altana)** | https://veyra-api-production-178c1818.up.railway.app/api/v1/health/live-integrations |
 | **Altana SDK Product Review Issue (`#197`)** | https://github.com/altananetwork/altana-sdk/issues/197 |
@@ -124,7 +125,7 @@ Verified end-to-end across two real phones on **Meta WhatsApp Cloud API `v23.0`*
 - **Altana SDK Product Review:** Published reproducible production review ([Issue `#197`](https://github.com/altananetwork/altana-sdk/issues/197)) covering Celo KeyStore registration costs, `feeToken` gas priority, `provisionAlso` defaults, parameter validation, multi-tenant ERC-8004 support, and outer ERC-8021 calldata tailing.
 
 ### Important Notes for Judges
-- **WhatsApp Sandbox Constraint:** The connected Meta Cloud API test number (`+1 555-169-3319`) uses a permanent System User token and processes real two-way webhooks, but Meta restricts sandbox outbound delivery to 5 whitelisted test numbers until live Meta Business Verification + Utility Template approval is completed. The full **Veyra Chat** and **Collections** experience works immediately for any user via the web dashboard (`/dashboard` and `/dashboard/chat`).
+- **Meta Business Verification & Pilot Testing Status:** Veyra is currently awaiting **Meta Business Verification** to unlock a live public WhatsApp Business phone number and begin official public WhatsApp messaging. All businesses and merchants who have used Veyra so far (**Opeyemi Ventures**, **Brightline Stores**, **Victor's Tattoo**, **Josh Hair Saloon**, and **Grace Nails**) are pilot businesses testing the live Celo Mainnet and WhatsApp workflow while waiting for Meta Business Verification to start official messaging. Because Meta restricts the sandbox test number (`+1 555-169-3319`) to 5 whitelisted test recipients until verification completes, public judges should evaluate the full end-to-end app via the web dashboard (`/dashboard`, `/dashboard/chat`, `/connect`) and public checkout (`/pay/VEY-MYMBXOM6FU`). Both the Meta-compliant `/privacy` page and automatic Utility Template delivery (`WHATSAPP_REMINDER_TEMPLATE_NAME`) are already deployed on Railway for immediate cutover once verified.
 - **Textile FX v2 Keyless Mode:** Runs live via EIP-712 `TakerControl` wallet proof (`keyless_taker_proof`) with zero mocked quotes; optionally accepts a `TEXTILE_FX_API_KEY` Partner Bearer key when provisioned.
 
 ---
@@ -288,7 +289,7 @@ All smart contracts below are **live Celo Mainnet (`42220`) external ecosystem c
 
 ---
 
-## 10. Product Walkthrough & Key Surfaces
+## 10. Screenshots and Product Walkthrough
 
 | Route | Purpose | Highlights |
 | :--- | :--- | :--- |
@@ -297,6 +298,21 @@ All smart contracts below are **live Celo Mainnet (`42220`) external ecosystem c
 | [`/dashboard`](https://veyra-web-production-00c736eb.up.railway.app/dashboard) | Main Business Console | 6 tabs: **Overview**, **Receivables** (form + CSV import + payment links), **Collections** (Autonomous Sweep, Owner Approvals, Debtor WhatsApp Feed), **Treasury** (on-chain vs. ledger balances, FX swaps, multi-asset supplier payouts with gas-safe `MAX`, CeloScan session proofs), **Outlook** (forecasts, obligations, affordability check), and **Settings** (collapsible policy guardrails, Daily Payout Caps, Owner WhatsApp Number, workspace switcher, agent pause/resume) + auto-dismissing floating toasts. |
 | [`/dashboard/chat`](https://veyra-web-production-00c736eb.up.railway.app/dashboard/chat) | Dedicated Veyra Assistant | Full-page conversational UI with hummingbird mascot empty state, quick prompts, live tool execution, and persistent DB chat history. |
 | [`/pay/[reference]`](https://veyra-web-production-00c736eb.up.railway.app/pay/VEY-MYMBXOM6FU) | Public Debtor Checkout | Fixed-amount receipt slip, live **`cNGN` \| `USD₮`** payment switcher, one-click wallet send with ERC-8021 attribution, auto-polling on-chain confirmation, and CeloScan proof link. |
+| [`/privacy`](https://veyra-web-production-00c736eb.up.railway.app/privacy) | Privacy Policy | Meta-compliant privacy & WhatsApp Cloud API data handling policy ready for Meta Live Mode. |
+
+### Live Production Screenshots
+
+**1. Business Overview (Verified Celo Treasury, Unpaid Receivables & Explainable Priorities)**
+![Veyra Dashboard Overview](docs/screenshots/overview.png)
+
+**2. Treasury (Altana Smart Wallet, Textile FX Live Quote, Scoped Permissions & Multi-Asset Payouts)**
+![Veyra Treasury Console](docs/screenshots/treasury.png)
+
+**3. Collections (Policy-Checked WhatsApp Sweep, Owner Approvals & Live Debtor Conversations)**
+![Veyra Collections & Owner Approvals](docs/screenshots/collections.png)
+
+**4. Public Settled Checkout Proof Slip (`1.50 USD₮` Verified on Celo Mainnet)**
+![Veyra Settled Celo Checkout](docs/screenshots/checkout-proof.png)
 
 ---
 
@@ -330,7 +346,7 @@ Key backend variables (see [`.env.example`](.env.example)):
 - `CELO_CHAIN_ID=42220`, `CELO_RPC_URL=https://forno.celo.org`, `ALTANA_CHAIN=celo`
 - `ERC8021_BUILDER_CODE=celo_c871b50d856a`, `ERC8004_AGENT_ID=10237`
 - `COLLECTION_SWEEP_INTERVAL_MINUTES=60` (set `> 0` to enable periodic background collection sweeps across active workspaces; `0` disables background polling)
-- `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`
+- `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_REMINDER_TEMPLATE_NAME`
 
 Key frontend variables (`web/.env.local`):
 - `NEXT_PUBLIC_API_BASE_URL=http://localhost:3001`
@@ -426,7 +442,7 @@ Verified against the live production stack with **zero mocks**:
 
 ## 16. Limitations and Known Issues
 
-- **Meta WhatsApp Sandbox Whitelist:** While Meta Business Verification is pending, Meta's test number (`+1 555-169-3319`) only delivers outbound WhatsApp messages to up to 5 manually whitelisted phone numbers. All features remain fully accessible via the web dashboard and `/dashboard/chat`.
+- **Awaiting Meta Business Verification (Pilot Testing Phase):** Veyra is currently awaiting **Meta Business Verification** before switching from Meta's test number (`+1 555-169-3319`) to a live public WhatsApp Business number. All businesses and merchants who have used Veyra to date (**Opeyemi Ventures**, **Brightline Stores**, **Victor's Tattoo**, **Josh Hair Saloon**, and **Grace Nails**) are pilot businesses testing the live Celo Mainnet and WhatsApp workflow while waiting for Meta Business Verification to start official public messaging. Until Meta completes verification, outbound WhatsApp test delivery is limited to 5 whitelisted numbers; the full web dashboard, receivables, checkout, treasury, outlook, and `/dashboard/chat` remain open to everyone immediately. The `/privacy` page and automatic Utility Template support (`WHATSAPP_REMINDER_TEMPLATE_NAME`) are already deployed for instant cutover once verified.
 - **Keyless Textile FX Session Proof:** Without a Textile Partner API Key (`TEXTILE_FX_API_KEY`), firm quotes require an EIP-712 `TakerControl` wallet signature (~12h session) before execution. Indicative previews work keyless at all times.
 - **Celo Mainnet MVP Scope:** Supports Celo Mainnet (`42220`) for `cNGN` and `USD₮` receivables/swaps and `cNGN`, `USD₮`, and native `CELO` payouts. External payouts require an active owner-authorized Altana session key, block self-transfers, reserve gas (`0.08 CELO` server-side / `0.15 CELO` on UI `MAX`), and enforce owner-configured Settings daily payout caps.
 - **Groq Free-Tier TPM Limits:** Automatic retry-after backoff and fallback from `openai/gpt-oss-120b` to `openai/gpt-oss-20b` mitigate 8,000 TPM bursts, though heavy concurrent chat sessions may experience brief retry latency.
