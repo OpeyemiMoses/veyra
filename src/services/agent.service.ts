@@ -21,6 +21,7 @@ import {
   checkReceivableDuplicates,
   createReceivable,
   listReceivables,
+  markReceivablePaidOffChain,
   validateReceivableInput,
 } from './receivable.service.js';
 import {
@@ -219,6 +220,24 @@ const OWNER_AGENT_TOOLS: LlmToolDefinition[] = [
           asset: { type: 'string', enum: ['cNGN', 'USDT', 'CELO'] },
           amountDecimal: { type: 'string', description: 'Decimal amount string e.g. "200", "0.50", or "1"' },
           note: { type: 'string' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'confirm_offchain_payment',
+      description:
+        'Mark an open receivable as paid (or partially paid) off-chain when the business owner explicitly confirms they received a direct bank transfer, POS, or cash payment outside Celo. Stops reminders and does NOT alter on-chain Celo treasury balances.',
+      parameters: {
+        type: 'object',
+        required: ['receivableId'],
+        properties: {
+          receivableId: { type: 'string', description: 'UUID of the receivable from list_receivables' },
+          method: { type: 'string', enum: ['bank_transfer', 'cash', 'pos', 'other'] },
+          amountDecimal: { type: 'string', description: 'Optional partial amount; omit to settle full outstanding balance' },
+          reference: { type: 'string', description: 'Optional bank transfer reference or receipt note' },
         },
       },
     },
@@ -463,6 +482,31 @@ async function executeOwnerTool(
         amountDecimal: String(args.amountDecimal ?? '').trim(),
         note: typeof args.note === 'string' ? args.note : undefined,
       });
+    }
+
+    case 'confirm_offchain_payment': {
+      const recId = String(args.receivableId ?? '').trim();
+      if (!recId) return { error: 'receivableId is required' };
+      const methodRaw = String(args.method ?? 'bank_transfer');
+      const method = (['bank_transfer', 'cash', 'pos', 'other'].includes(methodRaw)
+        ? methodRaw
+        : 'bank_transfer') as 'bank_transfer' | 'cash' | 'pos' | 'other';
+      const settled = await markReceivablePaidOffChain({
+        businessId,
+        receivableId: recId,
+        actorUserId: userId,
+        method,
+        amountDecimal: typeof args.amountDecimal === 'string' ? args.amountDecimal : undefined,
+        reference: typeof args.reference === 'string' ? args.reference : undefined,
+      });
+      return {
+        status: 'settled_offchain',
+        debtorName: settled.debtorName,
+        settledFormatted: `${settled.denomination} ${settled.settledFormatted}`,
+        remainingFormatted: `${settled.denomination} ${settled.remainingFormatted}`,
+        method: settled.method,
+        note: 'Invoice updated and reminders stopped. On-chain Celo treasury balance untouched (0 drift).',
+      };
     }
 
     case 'get_cashflow_briefing':

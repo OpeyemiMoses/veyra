@@ -7,9 +7,12 @@ import {
   createReceivable,
   getReceivableDetail,
   listReceivables,
+  markReceivablePaidOffChain,
   previewCsvReceivablesImport,
   validateReceivableInput,
 } from '../services/receivable.service.js';
+import { whatsAppClient } from '../integrations/whatsapp/client.js';
+import { query } from '../db/pool.js';
 import {
   decideApproval,
   listApprovals,
@@ -102,6 +105,69 @@ receivableRoutes.get(
       c.req.param('receivableId')!,
     );
     return c.json(detail);
+  },
+);
+
+receivableRoutes.post(
+  '/:businessId/receivables/:receivableId/mark-paid-offchain',
+  requireBusinessAccess(['owner']),
+  async (c) => {
+    const body = z
+      .object({
+        method: z.enum(['bank_transfer', 'cash', 'pos', 'other']).default('bank_transfer'),
+        amountDecimal: z.string().optional(),
+        reference: z.string().max(120).optional(),
+        note: z.string().max(300).optional(),
+        notifyDebtor: z.boolean().optional().default(true),
+      })
+      .safeParse(await c.req.json().catch(() => ({})));
+    if (!body.success) throw new ValidationError('Invalid off-chain settlement payload', body.error.issues);
+
+    const result = await markReceivablePaidOffChain({
+      businessId: c.get('businessId'),
+      receivableId: c.req.param('receivableId')!,
+      actorUserId: c.get('user').id,
+      method: body.data.method,
+      amountDecimal: body.data.amountDecimal,
+      reference: body.data.reference,
+      note: body.data.note,
+    });
+
+    if (body.data.notifyDebtor && result.debtorPhone) {
+      const methodLabel = body.data.method.replace('_', ' ');
+      const msg =
+        result.receivable.status === 'paid'
+          ? `Hello ${result.debtorName}, ${result.businessName} has confirmed your ${methodLabel} payment of ${result.denomination} ${result.settledFormatted}. Your invoice is now marked paid and reminders have stopped. Thank you!`
+          : `Hello ${result.debtorName}, ${result.businessName} has confirmed your ${methodLabel} payment of ${result.denomination} ${result.settledFormatted}. Your remaining balance is ${result.denomination} ${result.remainingFormatted}. Thank you!`;
+      let providerMessageId: string | null = null;
+      let deliveryStatus = 'sent';
+      try {
+        const sent = await whatsAppClient.sendTextMessage({
+          toPhone: result.debtorPhone,
+          text: msg,
+        });
+        providerMessageId = sent.providerMessageId;
+      } catch {
+        deliveryStatus = 'failed';
+      }
+      await query(
+        `INSERT INTO messages (
+          business_id, receivable_id, debtor_id, channel, direction,
+          provider_message_id, content, delivery_status, sent_at
+        )
+        VALUES ($1, $2, $3, 'whatsapp', 'outbound', $4, $5, $6, NOW())`,
+        [c.get('businessId'), result.receivable.id, result.debtorId, providerMessageId, msg, deliveryStatus],
+      );
+    }
+
+    return c.json({
+      status: 'settled_offchain',
+      receivable: result.receivable,
+      settledFormatted: result.settledFormatted,
+      remainingFormatted: result.remainingFormatted,
+      method: result.method,
+      onChainLedgerCredited: false,
+    });
   },
 );
 

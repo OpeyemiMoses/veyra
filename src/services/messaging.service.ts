@@ -9,7 +9,7 @@ import { formatUnitsToDecimal } from '../lib/money.js';
 import { NotFoundError, PolicyBlockedError } from '../lib/errors.js';
 import { createNotification, recordAuditEvent } from './audit.service.js';
 import { createPaymentRequest, submitAndVerifyPaymentTransaction } from './payment.service.js';
-import { calculateCollectionPriorities } from './receivable.service.js';
+import { calculateCollectionPriorities, markReceivablePaidOffChain } from './receivable.service.js';
 import {
   evaluateArrangementPolicy,
   evaluateCollectionMessagePolicy,
@@ -471,7 +471,20 @@ export async function handleInboundDebtorWhatsApp(params: {
     replyText = `Thank you for reaching out. Discounts or changes to the invoice amount require direct owner approval, so I have forwarded your request to ${businessName}.`;
   } else if (classified.intent === 'claims_already_paid') {
     requiresOwnerReview = true;
-    // NEVER mark paid based on chat message or screenshot!
+    // NEVER mark paid automatically based on chat message or screenshot!
+    // Escalate to Owner Approvals so owner can confirm legitimate bank/cash transfers without touching on-chain drift.
+    await createApprovalRequest({
+      businessId: params.businessId,
+      actionType: 'confirm_offchain_payment',
+      payload: {
+        receivableId: params.receivableId,
+        debtorMessage: params.text,
+        summary: classified.summary,
+        method: 'bank_transfer',
+      },
+      reason: `Debtor claims they already paid (possibly via bank transfer or cash): ${classified.summary}`,
+      policyResult: { decision: 'requires_approval', reasonCode: 'OFFCHAIN_PAYMENT_REQUIRES_OWNER' },
+    });
     await createNotification({
       businessId: params.businessId,
       type: 'debtor_claims_paid',
@@ -481,7 +494,7 @@ export async function handleInboundDebtorWhatsApp(params: {
         message: params.text,
       },
     });
-    replyText = `Thank you for letting us know. Veyra only confirms payments via on-chain verification on Celo (screenshots cannot verify payment). Please reply with your Celo transaction hash (starting with 0x) and I will verify it immediately.`;
+    replyText = `Thank you for letting us know. If you paid on Celo, please reply with your transaction hash (starting with 0x) for instant verification. If you paid via bank transfer or cash directly to ${businessName}, I have sent this to the business owner to verify and clear your invoice.`;
   } else if (classified.intent === 'needs_more_time' || classified.intent === 'requests_partial_payment') {
     const arrangementPolicy = await getActivePolicy<ArrangementPolicyConfig>(
       params.businessId,
@@ -746,6 +759,15 @@ export async function decideApproval(params: {
         debtorUpdateMessage = `Hello ${debtorName}, good news! ${bizName} has approved your payment arrangement for ${amtFmt} with a new commitment date of ${promisedDate}.`;
       } else if (approval.action_type === 'approve_discount_request') {
         debtorUpdateMessage = `Hello ${debtorName}, ${bizName} has approved your discount request and will follow up with your updated balance shortly.`;
+      } else if (approval.action_type === 'confirm_offchain_payment') {
+        await markReceivablePaidOffChain({
+          businessId: params.businessId,
+          receivableId,
+          actorUserId: params.userId,
+          method: 'bank_transfer',
+          note: 'Owner approved debtor off-chain payment claim in Owner Approvals',
+        });
+        debtorUpdateMessage = `Hello ${debtorName}, ${bizName} has confirmed your off-chain payment of ${amtFmt}. Your invoice is now marked paid and reminders have stopped. Thank you!`;
       }
     } else {
       if (approval.action_type === 'approve_discount_request') {
@@ -754,6 +776,8 @@ export async function decideApproval(params: {
         debtorUpdateMessage = `Hello ${debtorName}, ${bizName} was unable to approve the requested payment terms. Your open balance remains ${amtFmt}. Please reply if you would like a payment link or an alternative plan.`;
       } else if (approval.action_type === 'resolve_dispute') {
         debtorUpdateMessage = `Hello ${debtorName}, ${bizName} has noted your dispute and will reach out to you directly to resolve it.`;
+      } else if (approval.action_type === 'confirm_offchain_payment') {
+        debtorUpdateMessage = `Hello ${debtorName}, ${bizName} could not yet confirm receipt of your payment for ${amtFmt}. Please double-check your transfer reference or reply with your Celo 0x transaction hash if you paid on-chain.`;
       }
     }
 

@@ -573,3 +573,128 @@ export async function commitCsvReceivablesImport(
     failed,
   };
 }
+
+export type OffChainPaymentMethod = 'bank_transfer' | 'cash' | 'pos' | 'other';
+
+/**
+ * Owner-verified off-chain settlement (e.g., direct bank transfer to business account or cash in store).
+ * - Strictly requires explicit owner action; never invoked automatically on unverified debtor claims.
+ * - Updates receivable outstanding_amount_minor & status and expires open on-chain payment links when fully paid.
+ * - Intentionally does NOT credit on-chain `ledger_entries` (cNGN/USDT), keeping Celo smart-wallet reconciliation drift at 0.
+ */
+export async function markReceivablePaidOffChain(params: {
+  businessId: string;
+  receivableId: string;
+  actorUserId: string;
+  method: OffChainPaymentMethod;
+  amountDecimal?: string;
+  reference?: string;
+  note?: string;
+}) {
+  return withTransaction(async (client) => {
+    const res = await client.query<{
+      id: string;
+      business_id: string;
+      debtor_id: string;
+      denomination: SupportedDenomination;
+      outstanding_amount_minor: string;
+      original_amount_minor: string;
+      status: string;
+      business_name: string;
+      debtor_name: string;
+      debtor_phone: string | null;
+    }>(
+      `SELECT r.id, r.business_id, r.debtor_id, r.denomination,
+              r.outstanding_amount_minor, r.original_amount_minor, r.status,
+              b.name AS business_name, d.display_name AS debtor_name, d.phone AS debtor_phone
+       FROM receivables r
+       JOIN businesses b ON b.id = r.business_id
+       JOIN debtors d ON d.id = r.debtor_id
+       WHERE r.id = $1 AND r.business_id = $2
+       FOR UPDATE OF r`,
+      [params.receivableId, params.businessId],
+    );
+
+    const row = res.rows[0];
+    if (!row) throw new NotFoundError('Receivable not found');
+
+    const outstandingMinor = BigInt(row.outstanding_amount_minor);
+    if (outstandingMinor <= 0n || row.status === 'paid') {
+      throw new ValidationError('This receivable is already fully paid.');
+    }
+
+    const minorDecimals = DENOMINATIONS[row.denomination].minorDecimals;
+    let settleMinor = outstandingMinor;
+    if (params.amountDecimal && params.amountDecimal.trim()) {
+      settleMinor = parseDecimalToUnits(params.amountDecimal.trim(), minorDecimals);
+      if (settleMinor <= 0n) {
+        throw new ValidationError('Settlement amount must be greater than zero.');
+      }
+      if (settleMinor > outstandingMinor) {
+        settleMinor = outstandingMinor;
+      }
+    }
+
+    const remainingMinor = outstandingMinor - settleMinor;
+    const nextStatus = remainingMinor === 0n ? 'paid' : 'partially_paid';
+
+    const updated = await client.query(
+      `UPDATE receivables
+       SET outstanding_amount_minor = $1,
+           status = $2,
+           updated_at = NOW()
+       WHERE id = $3 AND business_id = $4
+       RETURNING *`,
+      [remainingMinor.toString(), nextStatus, params.receivableId, params.businessId],
+    );
+
+    if (remainingMinor === 0n) {
+      await client.query(
+        `UPDATE payment_requests
+         SET status = 'expired'
+         WHERE receivable_id = $1 AND business_id = $2
+           AND status IN ('created', 'awaiting_payment')`,
+        [params.receivableId, params.businessId],
+      );
+    }
+
+    const settledFormatted = formatUnitsToDecimal(settleMinor, minorDecimals);
+    const remainingFormatted = formatUnitsToDecimal(remainingMinor, minorDecimals);
+
+    await recordAuditEvent(
+      {
+        businessId: params.businessId,
+        actorType: 'owner',
+        actorId: params.actorUserId,
+        eventType: 'receivable.settled_offchain',
+        entityType: 'receivable',
+        entityId: params.receivableId,
+        reason: `Owner confirmed off-chain ${params.method} payment of ${row.denomination} ${settledFormatted} from ${row.debtor_name} (on-chain Celo ledger untouched, 0 drift)`,
+        metadata: {
+          method: params.method,
+          denomination: row.denomination,
+          settledMinor: settleMinor.toString(),
+          settledFormatted,
+          remainingMinor: remainingMinor.toString(),
+          remainingFormatted,
+          reference: params.reference ?? null,
+          note: params.note ?? null,
+          onChainLedgerCredited: false,
+        },
+      },
+      client,
+    );
+
+    return {
+      receivable: updated.rows[0]!,
+      denomination: row.denomination,
+      settledFormatted,
+      remainingFormatted,
+      method: params.method,
+      businessName: row.business_name,
+      debtorId: row.debtor_id,
+      debtorName: row.debtor_name,
+      debtorPhone: row.debtor_phone,
+    };
+  });
+}

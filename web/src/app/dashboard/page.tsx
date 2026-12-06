@@ -660,6 +660,38 @@ function DashboardContent() {
     }
   }
 
+  async function handleMarkPaidOffChain(r: ReceivableRow) {
+    if (!activeBiz) return;
+    const confirmed = window.confirm(
+      `Confirm that ${r.debtor_name} paid ${formatMinor(r.outstanding_amount_minor, r.denomination)} directly via bank transfer or cash?\n\nThis marks the invoice paid and stops reminders without altering your on-chain Celo treasury balance.`,
+    );
+    if (!confirmed) return;
+    const refInput = window.prompt('Optional bank transfer reference or note (leave blank to skip):', '') ?? '';
+    try {
+      const res = await apiRequest<{ settledFormatted: string; method: string }>(
+        `/api/v1/businesses/${activeBiz.id}/receivables/${r.id}/mark-paid-offchain`,
+        {
+          method: 'POST',
+          body: {
+            method: 'bank_transfer',
+            ...(refInput.trim() ? { reference: refInput.trim() } : {}),
+            notifyDebtor: true,
+          },
+        },
+      );
+      setNotice({
+        kind: 'ok',
+        text: `Marked ${r.debtor_name} paid off-chain (${r.denomination} ${res.settledFormatted}). Reminders stopped; on-chain Celo drift stays 0.`,
+      });
+      await loadWorkspaceData(activeBiz.id);
+    } catch (err) {
+      setNotice({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Failed to confirm off-chain payment',
+      });
+    }
+  }
+
   async function handleCsvPreview() {
     if (!activeBiz || !csvText.trim()) return;
     try {
@@ -1442,20 +1474,32 @@ function DashboardContent() {
                             </td>
                             <td className="py-3.5 px-3 capitalize text-[12.5px]">{r.status}</td>
                             <td className="py-3.5 pl-3 text-right space-x-2 whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => handleGenerateLink(r.id)}
-                                className="text-[12px] font-medium px-3 py-1 rounded-full border border-[#0A0B0A]/16 hover:bg-[#0A0B0A] hover:text-[#F5F4EE] transition-colors"
-                              >
-                                Pay link
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleSendWhatsAppReminder(r.id)}
-                                className="text-[12px] font-medium px-3 py-1 rounded-full border border-[#0A0B0A]/16 hover:bg-[#D7FF32] transition-colors"
-                              >
-                                WhatsApp
-                              </button>
+                              {r.status !== 'paid' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleGenerateLink(r.id)}
+                                    className="text-[12px] font-medium px-3 py-1 rounded-full border border-[#0A0B0A]/16 hover:bg-[#0A0B0A] hover:text-[#F5F4EE] transition-colors"
+                                  >
+                                    Pay link
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSendWhatsAppReminder(r.id)}
+                                    className="text-[12px] font-medium px-3 py-1 rounded-full border border-[#0A0B0A]/16 hover:bg-[#D7FF32] transition-colors"
+                                  >
+                                    WhatsApp
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleMarkPaidOffChain(r)}
+                                    title="Confirm direct bank transfer or cash payment without touching on-chain Celo balance"
+                                    className="text-[12px] font-medium px-3 py-1 rounded-full border border-[#146C43]/30 text-[#146C43] hover:bg-[#146C43] hover:text-white transition-colors"
+                                  >
+                                    Paid off-chain
+                                  </button>
+                                </>
+                              )}
                             </td>
                           </tr>
                         ))
@@ -1467,7 +1511,7 @@ function DashboardContent() {
               bottom={
                 <div className="flex items-center justify-between text-[12.5px] text-[#5C615B]">
                   <span>{receivables.length} receivable(s) in this workspace</span>
-                  <span>On-chain verification required before marking paid</span>
+                  <span>On-chain verification or explicit owner bank/cash confirmation required before marking paid</span>
                 </div>
               }
             />
