@@ -1,6 +1,12 @@
 import { serve } from '@hono/node-server';
 import { getEnv } from './config/env.js';
 import { createApp } from './app.js';
+import {
+  setBaileysInboundHandler,
+  startBaileysWhatsApp,
+  stopBaileysWhatsApp,
+} from './integrations/whatsapp/baileys.js';
+import { processInboundWhatsAppWebhookMessage } from './services/agent.service.js';
 import { startCollectionScheduler, stopCollectionScheduler } from './services/scheduler.service.js';
 
 const env = getEnv();
@@ -14,8 +20,16 @@ serve(
   (info) => {
     console.log(`Veyra backend listening on http://localhost:${info.port}`);
     startCollectionScheduler();
+    if (env.WHATSAPP_PROVIDER === 'baileys') {
+      setBaileysInboundHandler(processInboundWhatsAppWebhookMessage);
+      void startBaileysWhatsApp();
+    }
   },
 );
 
-process.on('SIGTERM', stopCollectionScheduler);
-process.on('SIGINT', stopCollectionScheduler);
+const shutdown = () => {
+  stopCollectionScheduler();
+  void stopBaileysWhatsApp();
+};
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

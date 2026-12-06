@@ -15,16 +15,20 @@
   "dependencies": {
     "@altananetwork/sdk": "^1.2.0",
     "@hono/node-server": "^1.13.7",
+    "@whiskeysockets/baileys": "^7.1.0",
     "csv-parse": "^5.6.0",
     "dotenv": "^16.4.7",
     "hono": "^4.6.16",
     "pg": "^8.13.1",
+    "pino": "^10.4.0",
+    "qrcode": "^1.5.4",
     "viem": "^2.21.58",
     "zod": "^3.24.1"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
     "@types/pg": "^8.11.10",
+    "@types/qrcode": "^1.5.6",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"

@@ -1,10 +1,36 @@
 import { Hono } from 'hono';
 import { query } from '../db/pool.js';
+import { getEnv } from '../config/env.js';
+import { getBaileysStatus, resetBaileysSession } from '../integrations/whatsapp/baileys.js';
 import { whatsAppClient } from '../integrations/whatsapp/client.js';
 import { processInboundWhatsAppWebhookMessage } from '../services/agent.service.js';
+import { requireAuth, type AppVariables } from '../middleware/auth.middleware.js';
 import { UnauthorizedError } from '../lib/errors.js';
 
-export const whatsappRoutes = new Hono();
+export const whatsappRoutes = new Hono<{ Variables: AppVariables }>();
+
+/**
+ * Authenticated Baileys WhatsApp linking status & QR code (used in Dashboard Settings).
+ */
+whatsappRoutes.get('/whatsapp/baileys/status', requireAuth, (c) => {
+  const env = getEnv();
+  return c.json({
+    provider: env.WHATSAPP_PROVIDER,
+    baileys: getBaileysStatus(),
+  });
+});
+
+/**
+ * Reset Baileys session in PostgreSQL and generate a fresh QR code.
+ */
+whatsappRoutes.post('/whatsapp/baileys/reset', requireAuth, async (c) => {
+  const env = getEnv();
+  if (env.WHATSAPP_PROVIDER !== 'baileys') {
+    return c.json({ provider: env.WHATSAPP_PROVIDER, message: 'WHATSAPP_PROVIDER is not set to baileys' }, 400);
+  }
+  await resetBaileysSession();
+  return c.json({ ok: true, baileys: getBaileysStatus() });
+});
 
 /**
  * Meta WhatsApp Business Cloud API Webhook Verification Challenge

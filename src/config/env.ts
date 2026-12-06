@@ -55,7 +55,8 @@ const envSchema = z.object({
   ERC8004_AGENT_URI: z.string().optional().default(''),
   ERC8004_REGISTRAR_PRIVATE_KEY: z.string().optional().default(''),
 
-  // WhatsApp Business Cloud API
+  // WhatsApp Transport ('meta' = official Meta Cloud API, 'baileys' = linked WhatsApp Web Multi-Device via Postgres)
+  WHATSAPP_PROVIDER: z.enum(['meta', 'baileys']).default('meta'),
   WHATSAPP_API_VERSION: z.string().default('v23.0'),
   WHATSAPP_ACCESS_TOKEN: z.string().optional().default(''),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional().default(''),
@@ -96,6 +97,7 @@ export function getEnv(): Env {
 }
 
 export function isWhatsAppOutboundConfigured(env: Env = getEnv()): boolean {
+  if (env.WHATSAPP_PROVIDER === 'baileys') return true;
   return Boolean(env.WHATSAPP_ACCESS_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID);
 }
 

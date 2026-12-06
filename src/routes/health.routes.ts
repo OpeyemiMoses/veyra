@@ -8,6 +8,7 @@ import {
 import { getCeloChainHealth } from '../integrations/celo/client.js';
 import { getAltanaAppCodes, getAltanaFeeCurrencies, getAltanaNetwork } from '../integrations/altana/client.js';
 import { textileFxClient } from '../integrations/textile/client.js';
+import { getBaileysStatus } from '../integrations/whatsapp/baileys.js';
 import { getCollectionSchedulerStatus } from '../services/scheduler.service.js';
 
 export const healthRoutes = new Hono();
@@ -27,10 +28,17 @@ healthRoutes.get('/health', async (c) => {
       textileFxMode: env.TEXTILE_FX_API_KEY ? 'partner_api_key' : 'keyless_taker_proof',
       erc8004AgentId: env.ERC8004_AGENT_ID || 'not_registered_yet',
       erc8021AppCodes: ['altana', ...getAltanaAppCodes()],
+      whatsappProvider: env.WHATSAPP_PROVIDER,
       whatsappOutbound: isWhatsAppOutboundConfigured(env) ? 'configured' : 'awaiting_meta_credentials',
       whatsappWebhookVerification: isWhatsAppWebhookVerificationConfigured(env)
         ? 'configured'
         : 'awaiting_app_secret',
+      ...(env.WHATSAPP_PROVIDER === 'baileys'
+        ? {
+            whatsappBaileysStatus: getBaileysStatus().status,
+            whatsappConnectedPhone: getBaileysStatus().connectedPhone,
+          }
+        : {}),
     },
     scheduler: getCollectionSchedulerStatus(),
   });

@@ -388,6 +388,16 @@ function DashboardContent() {
   const [offchainNotify, setOffchainNotify] = useState(true);
   const [offchainBusy, setOffchainBusy] = useState(false);
 
+  // Baileys WhatsApp live device linking state (only shown when backend uses WHATSAPP_PROVIDER=baileys)
+  const [waProvider, setWaProvider] = useState<'meta' | 'baileys'>('meta');
+  const [baileysInfo, setBaileysInfo] = useState<{
+    status: string;
+    connectedPhone: string | null;
+    qrDataUrl: string | null;
+    lastError: string | null;
+  } | null>(null);
+  const [baileysResetting, setBaileysResetting] = useState(false);
+
   // FX Preview & Convert state
   const [fxSource, setFxSource] = useState<'USDT' | 'cNGN'>('USDT');
   const [fxAmount, setFxAmount] = useState('5');
@@ -506,6 +516,39 @@ function DashboardContent() {
     const t = setTimeout(() => setNotice(null), 4500);
     return () => clearTimeout(t);
   }, [notice]);
+
+  // Poll Baileys QR/connection state cleanly while on Settings tab
+  useEffect(() => {
+    if (activeTab !== 'settings' || bootLoading) return;
+    let cancelled = false;
+    const fetchWaStatus = async () => {
+      try {
+        const res = await apiRequest<{
+          provider: 'meta' | 'baileys';
+          baileys: {
+            status: string;
+            connectedPhone: string | null;
+            qrDataUrl: string | null;
+            lastError: string | null;
+          };
+        }>('/api/v1/webhooks/whatsapp/baileys/status');
+        if (!cancelled) {
+          setWaProvider(res.provider);
+          setBaileysInfo(res.baileys);
+        }
+      } catch {
+        // ignore if endpoint unavailable
+      }
+    };
+    void fetchWaStatus();
+    const timer = setInterval(() => {
+      void fetchWaStatus();
+    }, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [activeTab, bootLoading]);
 
   useEffect(() => {
     const token = getStoredAuthToken();
@@ -2542,6 +2585,114 @@ function DashboardContent() {
                 </div>
               }
             />
+
+            {/* Baileys WhatsApp Live Device Link (only shown when WHATSAPP_PROVIDER=baileys) */}
+            {waProvider === 'baileys' && baileysInfo && (
+              <ReceiptCard
+                top={
+                  <div className="space-y-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-[16px] font-semibold">Veyra WhatsApp Bot Number</h2>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                              baileysInfo.status === 'connected'
+                                ? 'bg-[#146C43]/12 text-[#146C43]'
+                                : 'bg-[#9A6700]/12 text-[#9A6700]'
+                            }`}
+                          >
+                            {baileysInfo.status === 'connected'
+                              ? 'Connected'
+                              : baileysInfo.status === 'qr_ready'
+                                ? 'Scan QR to Link'
+                                : baileysInfo.status}
+                          </span>
+                        </div>
+                        <p className="text-[12.5px] text-[#5C615B] mt-0.5">
+                          {baileysInfo.status === 'connected'
+                            ? 'Linked via WhatsApp Multi-Device with PostgreSQL session persistence. Any business owner or debtor can message this number.'
+                            : 'Open WhatsApp on your spare phone -> Linked Devices -> Link a Device -> scan this QR code.'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={baileysResetting}
+                        onClick={async () => {
+                          setBaileysResetting(true);
+                          try {
+                            const res = await apiRequest<{
+                              baileys: {
+                                status: string;
+                                connectedPhone: string | null;
+                                qrDataUrl: string | null;
+                                lastError: string | null;
+                              };
+                            }>('/api/v1/webhooks/whatsapp/baileys/reset', { method: 'POST' });
+                            setBaileysInfo(res.baileys);
+                            setNotice({ kind: 'ok', text: 'Fresh WhatsApp QR code requested.' });
+                          } catch (err) {
+                            setNotice({
+                              kind: 'err',
+                              text: err instanceof Error ? err.message : 'Reset failed',
+                            });
+                          } finally {
+                            setBaileysResetting(false);
+                          }
+                        }}
+                        className="rounded-full border border-[#0A0B0A]/14 bg-[#F5F4EE]/70 hover:border-[#0A0B0A] px-3.5 py-1.5 text-[12px] font-medium text-[#0A0B0A] shrink-0 disabled:opacity-50"
+                      >
+                        {baileysResetting ? 'Resetting...' : 'Relink'}
+                      </button>
+                    </div>
+
+                    {baileysInfo.status === 'connected' && baileysInfo.connectedPhone ? (
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <div className="inline-flex items-center gap-2 rounded-xl bg-[#F5F4EE] border border-[#0A0B0A]/10 px-3.5 py-2 font-mono-tabular text-[13.5px] text-[#0A0B0A]">
+                          <span>+{baileysInfo.connectedPhone}</span>
+                        </div>
+                        <a
+                          href={`https://wa.me/${baileysInfo.connectedPhone}?text=${encodeURIComponent('Hi Veyra, show my business summary')}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#0A0B0A] text-[#D7FF32] px-4 py-2 text-[12px] font-semibold hover:bg-[#1E221D] transition-colors"
+                        >
+                          Open Veyra on WhatsApp
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    ) : baileysInfo.qrDataUrl ? (
+                      <div className="flex flex-col sm:flex-row items-center gap-5 pt-1">
+                        <div className="p-3 rounded-2xl bg-white border border-[#0A0B0A]/12 shadow-sm">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={baileysInfo.qrDataUrl}
+                            alt="WhatsApp Linked Device QR Code"
+                            width={220}
+                            height={220}
+                            className="rounded-lg"
+                          />
+                        </div>
+                        <div className="space-y-2 text-[13px] text-[#5C615B]">
+                          <div className="font-semibold text-[#0A0B0A]">How to link in 10 seconds:</div>
+                          <div>1. Open WhatsApp on your spare phone.</div>
+                          <div>2. Tap Settings (or ⋮ menu) → Linked Devices → Link a Device.</div>
+                          <div>3. Point your camera at this QR code.</div>
+                          <div className="text-[11.5px] font-mono-tabular text-[#7B807A] pt-1">
+                            Refreshes automatically every 4 seconds · Session persists in PostgreSQL
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-[13px] text-[#5C615B]">
+                        Generating WhatsApp QR code... {baileysInfo.lastError ? `(${baileysInfo.lastError})` : ''}
+                      </div>
+                    )}
+                  </div>
+                }
+                bottom={undefined}
+              />
+            )}
 
             {/* Owner WhatsApp Number (Collapsible once saved) */}
             <form onSubmit={handleSaveOwnerPhone}>

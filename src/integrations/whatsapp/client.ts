@@ -1,6 +1,7 @@
 import { getEnv, isWhatsAppOutboundConfigured } from '../../config/env.js';
 import { normalizePhoneNumber, verifyMetaWebhookSignature } from '../../lib/crypto.js';
 import { AppError, IntegrationNotConfiguredError } from '../../lib/errors.js';
+import { sendBaileysTextMessage } from './baileys.js';
 
 export interface WhatsAppInboundMessage {
   providerMessageId: string;
@@ -182,6 +183,18 @@ export class WhatsAppCloudClient {
    * Never mocks or fabricates delivery when Meta credentials are absent.
    */
   async sendTextMessage(params: { toPhone: string; text: string }): Promise<WhatsAppSendResult> {
+    const env = getEnv();
+    if (env.WHATSAPP_PROVIDER === 'baileys') {
+      if (!env.OUTBOUND_MESSAGING_ENABLED) {
+        throw new AppError(
+          'OUTBOUND_MESSAGING_DISABLED',
+          'Outbound messaging is currently disabled by operational kill switch.',
+          503,
+        );
+      }
+      return sendBaileysTextMessage(params);
+    }
+
     const { accessToken, phoneNumberId, apiVersion } = this.assertOutboundReady();
     const to = normalizePhoneNumber(params.toPhone);
     const url = `https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`;
@@ -234,6 +247,16 @@ export class WhatsAppCloudClient {
     languageCode?: string;
     bodyParameters?: string[];
   }): Promise<WhatsAppSendResult> {
+    const env = getEnv();
+    if (env.WHATSAPP_PROVIDER === 'baileys') {
+      const p = params.bodyParameters ?? [];
+      const fallbackText =
+        p.length >= 5
+          ? `Hello ${p[0]}, this is Veyra on behalf of ${p[1]}. You have an open balance of ${p[2]} due on ${p[3]}. Pay securely here: ${p[4]}. Reply here if you need more time, have a question, or reply STOP to opt out.`
+          : `Hello, this is Veyra (${params.templateName}). ${p.join(' ')}`.trim();
+      return this.sendTextMessage({ toPhone: params.toPhone, text: fallbackText });
+    }
+
     const { accessToken, phoneNumberId, apiVersion } = this.assertOutboundReady();
     const to = normalizePhoneNumber(params.toPhone);
     const url = `https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`;
