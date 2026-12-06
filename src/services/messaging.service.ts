@@ -1,5 +1,6 @@
 import { query } from '../db/pool.js';
 import { DENOMINATIONS, type SupportedDenomination } from '../config/assets.js';
+import { getEnv } from '../config/env.js';
 import { llmProvider } from '../integrations/llm/groq.js';
 import { whatsAppClient } from '../integrations/whatsapp/client.js';
 import { sha256Hex } from '../lib/crypto.js';
@@ -156,10 +157,27 @@ export async function sendCollectionWhatsAppMessage(params: {
     .join('\n\n');
 
   // Execute real WhatsApp Cloud API call (throws IntegrationNotConfiguredError if keys missing — NEVER fakes sent)
-  const sendResult = params.templateName
+  // On live WABA numbers, Meta requires an approved Utility Template for business-initiated messages outside the 24h reply window.
+  const env = getEnv();
+  let templateToUse = params.templateName || '';
+  if (!templateToUse && env.WHATSAPP_REMINDER_TEMPLATE_NAME) {
+    const recentInbound = await query(
+      `SELECT 1 FROM messages
+       WHERE business_id = $1 AND debtor_id = $2 AND direction = 'inbound'
+         AND sent_at >= NOW() - INTERVAL '23 hours'
+       LIMIT 1`,
+      [params.businessId, row.debtor_id],
+    );
+    if (recentInbound.rowCount === 0) {
+      templateToUse = env.WHATSAPP_REMINDER_TEMPLATE_NAME;
+    }
+  }
+
+  const sendResult = templateToUse
     ? await whatsAppClient.sendTemplateMessage({
         toPhone: row.debtor_phone,
-        templateName: params.templateName,
+        templateName: templateToUse,
+        languageCode: env.WHATSAPP_REMINDER_TEMPLATE_LANG,
         bodyParameters: [
           row.debtor_name,
           row.business_name,

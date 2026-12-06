@@ -2534,8 +2534,27 @@ function DashboardContent() {
                         </button>
                       </div>
                     ) : (
-                      <div className="inline-flex items-center gap-2 rounded-xl bg-[#F5F4EE] border border-[#0A0B0A]/10 px-3.5 py-2 font-mono-tabular text-[13.5px] text-[#0A0B0A]">
-                        <span>+{ownerPhone}</span>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <div className="inline-flex items-center gap-2 rounded-xl bg-[#F5F4EE] border border-[#0A0B0A]/10 px-3.5 py-2 font-mono-tabular text-[13.5px] text-[#0A0B0A]">
+                          <span>+{ownerPhone}</span>
+                        </div>
+                        {(() => {
+                          const botDigits = (
+                            process.env.NEXT_PUBLIC_WHATSAPP_BOT_NUMBER || ''
+                          ).replace(/\D/g, '');
+                          if (!botDigits) return null;
+                          return (
+                            <a
+                              href={`https://wa.me/${botDigits}?text=${encodeURIComponent('Hi Veyra, show my business summary')}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 rounded-full bg-[#0A0B0A] text-[#D7FF32] px-4 py-2 text-[12px] font-semibold hover:bg-[#1E221D] transition-colors"
+                            >
+                              Open Veyra on WhatsApp
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          );
+                        })()}
                       </div>
                     )}
                   </div>

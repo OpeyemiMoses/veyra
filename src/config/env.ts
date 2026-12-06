@@ -62,6 +62,8 @@ const envSchema = z.object({
   WHATSAPP_BUSINESS_ACCOUNT_ID: z.string().optional().default(''),
   WHATSAPP_VERIFY_TOKEN: z.string().optional().default(''),
   WHATSAPP_APP_SECRET: z.string().optional().default(''),
+  WHATSAPP_REMINDER_TEMPLATE_NAME: z.string().optional().default(''),
+  WHATSAPP_REMINDER_TEMPLATE_LANG: z.string().default('en_US'),
 
   // Kill switches & background collection scheduler
   TREASURY_CONVERSIONS_ENABLED: z
