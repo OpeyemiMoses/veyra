@@ -1697,8 +1697,7 @@ function DashboardContent() {
                             ? 'Running WhatsApp Sweep...'
                             : 'Run Collection Sweep Now'}
                       </button>
-                      {!baileysCanManage &&
-                        (() => {
+                      {(() => {
                           const botDigits = (
                             baileysInfo?.connectedPhone ||
                             process.env.NEXT_PUBLIC_WHATSAPP_BOT_NUMBER ||
